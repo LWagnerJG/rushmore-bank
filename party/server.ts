@@ -625,6 +625,67 @@ export class QuarryServer extends Server<Env> {
     });
   }
 
+  /**
+   * Cheap fingerprint of gameplay-visible room fields. Used to skip N-way
+   * fanout when a handler early-returns without mutating (dice_ready_ack,
+   * same avatar/vote/name). Must include fields that change without
+   * phaseRevision bumps (dice roll → COMMITTED, void topic, etc.).
+   */
+  mutationMark(): string {
+    const s = this.state;
+    return [
+      s.phaseRevision,
+      s.phase,
+      s.diceSubphase ?? "",
+      s.draftCursor,
+      s.lastDice?.rollId ?? "",
+      s.lastDice?.revealed ? "1" : "0",
+      s.notice ?? "",
+      s.configuredTopicRounds,
+      s.scoresLocked ? "1" : "0",
+      s.judgeStatus ?? "",
+      s.pickPaused ? "1" : "0",
+      s.pickDeadlineAt ?? "",
+      s.phaseDeadlineAt ?? "",
+      s.wagerDeadlineAt ?? "",
+      s.diceIdlePauseRemainingMs ?? "",
+      s.diceIdleDeadlineAt ?? "",
+      s.diceDecisionDeadlineAt ?? "",
+      s.diceTurnSeat ?? "",
+      (s.diceActiveIds ?? []).join(","),
+      s.seatOrder.join(","),
+      s.starterOffset ?? "",
+      s.topicRound,
+      s.correctionTargetPickId ?? "",
+      s.partyPrompt
+        ? `${s.partyPrompt.kind}:${s.partyPrompt.resolved ? 1 : 0}`
+        : "",
+      s.gameOver ? "1" : "0",
+      JSON.stringify(s.settings),
+      s.players
+        .map(
+          (p) =>
+            `${p.id}:${p.name}:${p.avatarId ?? ""}:${p.stones}:${p.connected ? 1 : 0}:${p.isHost ? 1 : 0}:${p.role}`,
+        )
+        .join("|"),
+      JSON.stringify(s.pots),
+      JSON.stringify(s.wagers),
+      JSON.stringify(s.protectedStones),
+      JSON.stringify(s.earnedThisRound),
+      JSON.stringify(s.humanVotes),
+      JSON.stringify(s.topicVotes),
+      JSON.stringify(s.bankBeansReady),
+      JSON.stringify(s.rematchReady),
+      JSON.stringify(s.personalRollCounts),
+      s.picks.length,
+      s.scores.length,
+      s.selectedTopic?.id ?? "",
+      (s.topicOptions ?? []).map((t) => t.id).join(","),
+      (s.bustedPlayerIdsThisRound ?? []).join(","),
+      (s.partyBustRedoUsedIds ?? []).join(","),
+    ].join("¦");
+  }
+
   /** Increment + persist the seq, then fan out. Persist first so a DO wake
    * cannot reuse the last delivered sequence (clients would reject it). */
   broadcastState() {
@@ -1425,8 +1486,17 @@ export class QuarryServer extends Server<Env> {
         this.sendSnapshot(sender);
         return;
       }
+      // No-op detectors: some handlers mutate without bumping phaseRevision
+      // (roll, void_topic, …) so compare a gameplay mark — not revision alone.
+      // Join is presence-only but still needs a room-wide fanout.
+      const markBefore = this.mutationMark();
       await this.handle(msg, sender.id, sender);
       this.recordAction(msg.actionId);
+      if (msg.type !== "join" && this.mutationMark() === markBefore) {
+        // Burn actionId (already recorded) but don't wake every phone.
+        this.sendSnapshot(sender);
+        return;
+      }
       this.state.stateVersion = (this.state.stateVersion ?? 0) + 1;
       await this.persist();
       this.fanoutState();
@@ -1748,13 +1818,15 @@ export class QuarryServer extends Server<Env> {
     if (this.state.phase === "LOBBY") {
       const prevParty = this.state.settings.partyMode;
       const prevVibe = this.state.settings.topicVibe;
+      const prevJson = JSON.stringify(this.state.settings);
       this.state.settings = { ...this.state.settings, ...partial };
       this.state.settings.topicVibe = migrateTopicVibe(
         this.state.settings.topicVibe,
       );
-      // Same gesture-key trap as in-play path — bump when discriminating
-      // fields change so a later reselect of a prior value is not eaten.
+      // Bump on any real settings mutation so no-op fanout skip stays correct
+      // (scopeMix etc.) and gesture keys rotate for party/vibe reselects.
       if (
+        prevJson !== JSON.stringify(this.state.settings) ||
         prevParty !== this.state.settings.partyMode ||
         prevVibe !== this.state.settings.topicVibe
       ) {
@@ -2633,8 +2705,10 @@ export class QuarryServer extends Server<Env> {
             ? data.latencyMs
             : Date.now() - startedAt;
         await this.persist();
-        this.broadcastState();
-        await this.maybeFinalizeAfterJudge();
+        // If votes are already in, finalize broadcasts SCORE_REVEAL once —
+        // skip the intermediate "scores ready, still voting" room wake.
+        const finalized = await this.maybeFinalizeAfterJudge();
+        if (!finalized) this.broadcastState();
         return;
       } catch (err) {
         if (this.state.judgeJobId !== jobId || this.state.scoresLocked) return;
@@ -2688,14 +2762,15 @@ export class QuarryServer extends Server<Env> {
     // Await like the success path — fire-and-forget after fetch can drop
     // fallback scores from durable storage if the DO hibernates mid-void.
     await this.persist();
-    this.broadcastState();
-    await this.maybeFinalizeAfterJudge();
+    const finalized = await this.maybeFinalizeAfterJudge();
+    if (!finalized) this.broadcastState();
   }
 
-  async maybeFinalizeAfterJudge() {
-    if (this.state.phase !== "VOTING_AND_JUDGING") return;
-    if (this.state.scoresLocked) return;
-    if (this.state.scores.length === 0) return;
+  /** @returns true when the room advanced to SCORE_REVEAL (already broadcast). */
+  async maybeFinalizeAfterJudge(): Promise<boolean> {
+    if (this.state.phase !== "VOTING_AND_JUDGING") return false;
+    if (this.state.scoresLocked) return false;
+    if (this.state.scores.length === 0) return false;
     const needed = this.humanVoteNeededCount();
     const votesIn = this.humanVoteCastCount();
     if (
@@ -2708,7 +2783,9 @@ export class QuarryServer extends Server<Env> {
       await this.persist();
       this.broadcastState();
       this.nudgeBots();
+      return true;
     }
+    return false;
   }
 
   async handleVote(id: string, targetPlayerId: string) {
@@ -3529,7 +3606,10 @@ export class QuarryServer extends Server<Env> {
     if (this.state.phase !== "DICE") return;
     // Never restore idle over a live roll anim / settle — that stuck phones on "Rolling…".
     if (this.state.diceSubphase !== "READY") {
-      this.state.diceIdlePauseRemainingMs = null;
+      if (this.state.diceIdlePauseRemainingMs != null) {
+        this.state.diceIdlePauseRemainingMs = null;
+        bump(this.state);
+      }
       return;
     }
     if (this.currentDicePlayerId() !== id && !this.requireHost(id)) return;
@@ -3555,6 +3635,7 @@ export class QuarryServer extends Server<Env> {
       const bustedId = prompt.targetPlayerIds[0];
       if (!bustedId) {
         this.state.partyPrompt = null;
+        bump(this.state);
         return;
       }
       const wantRedo = choice === "done" && prompt.redoAvailable !== false;

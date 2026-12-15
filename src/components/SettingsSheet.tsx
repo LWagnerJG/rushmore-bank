@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { QRCodeSVG } from "qrcode.react";
+import dynamic from "next/dynamic";
 import { settingsSheetPropsAreEqual } from "@/lib/room-render-guards";
 import {
   isSoundEnabled,
@@ -25,7 +25,7 @@ import {
 import { inviteUrl } from "@/shared/install-join";
 import { shareInvite } from "@/lib/share-invite";
 import { HostAiJudgeCue } from "./HostAiJudgeCue";
-import { AdminTools, isAdminUnlocked } from "./AdminPanel";
+import { readAdminUnlocked } from "@/lib/admin-session";
 import { BeanAvatar } from "./BeanAvatar";
 import {
   emptyProfileStats,
@@ -43,6 +43,15 @@ import {
   BEAN_AVATAR_LABELS,
   type BeanAvatarId,
 } from "@/shared/bean-avatars";
+
+const InviteQr = dynamic(
+  () => import("@/components/InviteQr").then((m) => m.InviteQr),
+  { ssr: false },
+);
+const AdminTools = dynamic(
+  () => import("./AdminPanel").then((m) => m.AdminTools),
+  { ssr: false },
+);
 
 type SheetPanel = "main" | "host" | "admin";
 /** Home may still pass "avatar" — opens main with the picker expanded. */
@@ -320,7 +329,7 @@ function SettingsSheetImpl({
 
   useEffect(() => {
     if (!open) return;
-    setAdminUnlocked(isAdminUnlocked());
+    setAdminUnlocked(readAdminUnlocked());
   }, [open]);
 
   useEffect(() => {
@@ -656,12 +665,9 @@ function SettingsSheetImpl({
                       </span>
                     </div>
                     <div className="settings-invite-qr" aria-label="Invite QR code">
-                      <QRCodeSVG
+                      <InviteQr
                         value={inviteHref || roomCode}
                         size={80}
-                        bgColor="#f5f0e7"
-                        fgColor="#23483e"
-                        level="M"
                         marginSize={1}
                         title={`Join room ${roomCode}`}
                       />
