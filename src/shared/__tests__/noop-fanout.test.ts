@@ -62,6 +62,58 @@ describe("noop fanout skip", () => {
     assert.equal(last.type, "state");
   });
 
+  it("real roll still fans out even without a phaseRevision bump", async () => {
+    const sentA: unknown[] = [];
+    const sentB: unknown[] = [];
+    const a = conn("A", sentA);
+    const b = conn("B", sentB);
+    const { server } = createTestServer("NOOP3", { connections: [a, b] });
+    server.state.players = [
+      {
+        id: "A",
+        name: "Ada",
+        seat: 0,
+        connected: true,
+        isHost: true,
+        role: "player",
+        stones: 20,
+        joinedAt: 1,
+      },
+      {
+        id: "B",
+        name: "Bea",
+        seat: 1,
+        connected: true,
+        isHost: false,
+        role: "player",
+        stones: 20,
+        joinedAt: 2,
+      },
+    ];
+    server.state.seatOrder = ["A", "B"];
+    server.state.rosterLocked = true;
+    server.state.phase = "DICE";
+    server.state.diceSubphase = "READY";
+    server.state.diceActiveIds = ["A", "B"];
+    server.state.diceTurnSeat = 0;
+    server.state.pots = { A: 10, B: 10 };
+    server.state.protectedStones = { A: 20, B: 20 };
+    server.state.personalRollCounts = { A: 0, B: 0 };
+    server.state.stateVersion = 5;
+    const rev = server.state.phaseRevision;
+
+    await server.onMessage(
+      a,
+      JSON.stringify({ type: "roll", actionId: "roll-1" }),
+    );
+
+    assert.equal(server.state.diceSubphase, "COMMITTED");
+    // handleRoll historically did not bump phaseRevision — mark must still fan out.
+    assert.equal(server.state.phaseRevision, rev);
+    assert.ok(server.state.stateVersion > 5);
+    assert.ok(sentB.some((m) => (m as { type: string }).type === "state"));
+  });
+
   it("unchanged set_avatar burns actionId without room fanout", async () => {
     const sentA: unknown[] = [];
     const sentB: unknown[] = [];
