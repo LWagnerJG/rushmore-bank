@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useGameRoom } from "@/hooks/useGameRoom";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -15,7 +16,6 @@ import type { Phase } from "@/shared/types";
 import { BrandMark } from "@/components/BrandMark";
 import { SettingsSheet } from "@/components/SettingsSheet";
 import { ProfileButton } from "@/components/ProfileButton";
-import { DiagPanel } from "@/components/DiagPanel";
 import { RoomNotice } from "@/components/RoomNotice";
 import { ErrorToast } from "@/components/ErrorToast";
 import { FinalRoundCue } from "@/components/FinalRoundCue";
@@ -33,8 +33,6 @@ import { ReviewPanel } from "@/components/ReviewPanel";
 import { VotePanel } from "@/components/VotePanel";
 import { ScorePanel } from "@/components/ScorePanel";
 import { WagerPanel } from "@/components/WagerPanel";
-import { DicePanel } from "@/components/DicePanel";
-import { ResultsPanel } from "@/components/ResultsPanel";
 import { PlayerRail } from "@/components/PlayerRail";
 import { TimerPill } from "@/components/TimerPill";
 import { shouldFireFinalRoundCue } from "@/shared/final-round-cue";
@@ -42,6 +40,20 @@ import { canHostUpdatePartyMode } from "@/shared/rules";
 import { isSoundEnabled } from "@/lib/sound-prefs";
 import { armGestureUnlock } from "@/lib/sfx";
 import { RoomActionsProvider } from "@/lib/room-actions";
+
+/** Late phases + diag stay off the lobby/join critical path. */
+const DicePanel = dynamic(
+  () => import("@/components/DicePanel").then((m) => m.DicePanel),
+  { ssr: false },
+);
+const ResultsPanel = dynamic(
+  () => import("@/components/ResultsPanel").then((m) => m.ResultsPanel),
+  { ssr: false },
+);
+const DiagPanel = dynamic(
+  () => import("@/components/DiagPanel").then((m) => m.DiagPanel),
+  { ssr: false },
+);
 
 /** Long topics step down a size so the hero stays about two lines tall. */
 function topicHeroClass(text: string): string {
@@ -211,6 +223,12 @@ export function RoomClient({
   useLayoutEffect(() => {
     const el = phaseScrollRef.current;
     if (el && el.scrollTop !== 0) el.scrollTop = 0;
+  }, [phase]);
+
+  // Warm the dice chunk during wager so the first roll doesn't hitch on import.
+  useEffect(() => {
+    if (phase !== "WAGER_SELECTION") return;
+    void import("@/components/DicePanel");
   }, [phase]);
 
   useEffect(() => {

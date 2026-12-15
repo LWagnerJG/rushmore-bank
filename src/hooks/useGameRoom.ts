@@ -394,7 +394,7 @@ export function useGameRoom(
           if (incoming != null) stateVersionRef.current = incoming;
           phaseRef.current = msg.state.phase;
           setState((prev) => mergePublicState(prev, msg.state));
-          setYouId(msg.youId);
+          setYouId((prev) => (prev === msg.youId ? prev : msg.youId));
           if (msg.state.phaseRevision !== phaseRevisionRef.current) {
             phaseRevisionRef.current = msg.state.phaseRevision;
             gestureIds.current.clear();
@@ -404,7 +404,7 @@ export function useGameRoom(
           if (removedRef.current) return;
           const me = msg.state.players.find((p) => p.id === msg.youId);
           if (me) {
-            setJoined(true);
+            setJoined((prev) => (prev ? prev : true));
             const role = me.role === "spectator" ? "spectator" : "player";
             membershipRef.current = { name: me.name, role };
             pendingJoin.current = { name: me.name, role };

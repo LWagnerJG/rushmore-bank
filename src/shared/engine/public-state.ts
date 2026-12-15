@@ -174,6 +174,11 @@ export function projectPublicStateShared(
   const payloadSlim = phaseOmitsDraftJudgePayload(state.phase);
   // Topic cards are only rendered during TOPIC_SELECTION.
   const topicSlim = state.phase !== "TOPIC_SELECTION";
+  // selectedTopic hero is draft-only in the UI; slim phases restore via merge.
+  const selectedTopic =
+    payloadSlim || !state.selectedTopic
+      ? null
+      : { ...state.selectedTopic };
 
   return {
     code: state.code,
@@ -189,7 +194,7 @@ export function projectPublicStateShared(
     // they were unused by the UI and dominated late-game WS payloads.
     topicOptions: topicSlim ? [] : state.topicOptions.map((t) => ({ ...t })),
     topicVoteCounts: topicSlim ? {} : topicVoteCounts,
-    selectedTopic: state.selectedTopic ? { ...state.selectedTopic } : null,
+    selectedTopic,
     topicRerollsUsed: state.topicRerollsUsed,
     seenTopicCount: Array.isArray(state.seenTopicIds)
       ? state.seenTopicIds.length

@@ -7,6 +7,10 @@ const lobby = readFileSync(
   resolve(__dirname, "../../components/LobbyPanel.tsx"),
   "utf8",
 );
+const inviteQr = readFileSync(
+  resolve(__dirname, "../../components/InviteQr.tsx"),
+  "utf8",
+);
 const css = readFileSync(
   resolve(__dirname, "../../app/globals.css"),
   "utf8",
@@ -65,10 +69,11 @@ describe("lobby share invite", () => {
     expect(lobby).toMatch(/lobby-qr/);
     expect(lobby).toMatch(/lobby-invite-row/);
     expect(lobby).toMatch(/shareInvite/);
-    expect(lobby).toMatch(/QRCodeSVG/);
+    expect(lobby).toMatch(/InviteQr/);
     expect(lobby).toMatch(/size=\{108\}/);
-    expect(lobby).toMatch(/bgColor="#f5f0e7"/);
-    expect(lobby).toMatch(/fgColor="#23483e"/);
+    expect(inviteQr).toMatch(/QRCodeSVG/);
+    expect(inviteQr).toMatch(/bgColor="#f5f0e7"/);
+    expect(inviteQr).toMatch(/fgColor="#23483e"/);
     expect(lobby).toMatch(/copyLink|clipboard\.writeText/);
     expect(css).toMatch(/\.lobby-room-code/);
     expect(css).toMatch(/\.lobby-share-btn/);

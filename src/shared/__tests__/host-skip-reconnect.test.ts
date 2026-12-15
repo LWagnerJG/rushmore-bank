@@ -327,7 +327,7 @@ describe("disconnect action grace + host skip + rejoin", () => {
     expect(settings).toMatch(/settings-invite/);
     expect(settings).toMatch(/settings-room-code/);
     expect(settings).toMatch(/Tap to copy|Copied/);
-    expect(settings).toMatch(/Share invite|QRCodeSVG/);
+    expect(settings).toMatch(/Share invite|InviteQr|QRCodeSVG/);
     expect(settings).not.toMatch(/host_skip_away/);
     expect(settings).not.toMatch(/draft-host-skip-btn/);
     expect(settings).toMatch(/reconnecting…/);

@@ -1425,8 +1425,21 @@ export class QuarryServer extends Server<Env> {
         this.sendSnapshot(sender);
         return;
       }
+      // No-op detectors: handlers bump phaseRevision on real change. Join is
+      // presence-only (no revision bump) but still needs a room-wide fanout.
+      const revBefore = this.state.phaseRevision;
+      const settingsBefore = JSON.stringify(this.state.settings);
       await this.handle(msg, sender.id, sender);
       this.recordAction(msg.actionId);
+      const unchanged =
+        msg.type !== "join" &&
+        this.state.phaseRevision === revBefore &&
+        JSON.stringify(this.state.settings) === settingsBefore;
+      if (unchanged) {
+        // Burn actionId (already recorded) but don't wake every phone.
+        this.sendSnapshot(sender);
+        return;
+      }
       this.state.stateVersion = (this.state.stateVersion ?? 0) + 1;
       await this.persist();
       this.fanoutState();
@@ -1748,13 +1761,15 @@ export class QuarryServer extends Server<Env> {
     if (this.state.phase === "LOBBY") {
       const prevParty = this.state.settings.partyMode;
       const prevVibe = this.state.settings.topicVibe;
+      const prevJson = JSON.stringify(this.state.settings);
       this.state.settings = { ...this.state.settings, ...partial };
       this.state.settings.topicVibe = migrateTopicVibe(
         this.state.settings.topicVibe,
       );
-      // Same gesture-key trap as in-play path — bump when discriminating
-      // fields change so a later reselect of a prior value is not eaten.
+      // Bump on any real settings mutation so no-op fanout skip stays correct
+      // (scopeMix etc.) and gesture keys rotate for party/vibe reselects.
       if (
+        prevJson !== JSON.stringify(this.state.settings) ||
         prevParty !== this.state.settings.partyMode ||
         prevVibe !== this.state.settings.topicVibe
       ) {
@@ -2633,8 +2648,10 @@ export class QuarryServer extends Server<Env> {
             ? data.latencyMs
             : Date.now() - startedAt;
         await this.persist();
-        this.broadcastState();
-        await this.maybeFinalizeAfterJudge();
+        // If votes are already in, finalize broadcasts SCORE_REVEAL once —
+        // skip the intermediate "scores ready, still voting" room wake.
+        const finalized = await this.maybeFinalizeAfterJudge();
+        if (!finalized) this.broadcastState();
         return;
       } catch (err) {
         if (this.state.judgeJobId !== jobId || this.state.scoresLocked) return;
@@ -2688,14 +2705,15 @@ export class QuarryServer extends Server<Env> {
     // Await like the success path — fire-and-forget after fetch can drop
     // fallback scores from durable storage if the DO hibernates mid-void.
     await this.persist();
-    this.broadcastState();
-    await this.maybeFinalizeAfterJudge();
+    const finalized = await this.maybeFinalizeAfterJudge();
+    if (!finalized) this.broadcastState();
   }
 
-  async maybeFinalizeAfterJudge() {
-    if (this.state.phase !== "VOTING_AND_JUDGING") return;
-    if (this.state.scoresLocked) return;
-    if (this.state.scores.length === 0) return;
+  /** @returns true when the room advanced to SCORE_REVEAL (already broadcast). */
+  async maybeFinalizeAfterJudge(): Promise<boolean> {
+    if (this.state.phase !== "VOTING_AND_JUDGING") return false;
+    if (this.state.scoresLocked) return false;
+    if (this.state.scores.length === 0) return false;
     const needed = this.humanVoteNeededCount();
     const votesIn = this.humanVoteCastCount();
     if (
@@ -2708,7 +2726,9 @@ export class QuarryServer extends Server<Env> {
       await this.persist();
       this.broadcastState();
       this.nudgeBots();
+      return true;
     }
+    return false;
   }
 
   async handleVote(id: string, targetPlayerId: string) {
@@ -3529,7 +3549,10 @@ export class QuarryServer extends Server<Env> {
     if (this.state.phase !== "DICE") return;
     // Never restore idle over a live roll anim / settle — that stuck phones on "Rolling…".
     if (this.state.diceSubphase !== "READY") {
-      this.state.diceIdlePauseRemainingMs = null;
+      if (this.state.diceIdlePauseRemainingMs != null) {
+        this.state.diceIdlePauseRemainingMs = null;
+        bump(this.state);
+      }
       return;
     }
     if (this.currentDicePlayerId() !== id && !this.requireHost(id)) return;
@@ -3555,6 +3578,7 @@ export class QuarryServer extends Server<Env> {
       const bustedId = prompt.targetPlayerIds[0];
       if (!bustedId) {
         this.state.partyPrompt = null;
+        bump(this.state);
         return;
       }
       const wantRedo = choice === "done" && prompt.redoAvailable !== false;

@@ -100,10 +100,25 @@ describe("phase slim broadcast", () => {
     expect(pub.scores).toEqual([]);
     expect(pub.rushmoreWhy).toEqual({});
     expect(pub.takenNormalized).toEqual([]);
+    expect(pub.selectedTopic).toBeNull();
     expect(pub.diceSubphase).toBe("READY");
     expect(pub.pots.a).toBe(10);
     expect(pub.wagers.a).toBe(10);
     expect(pub.players).toHaveLength(2);
+  });
+
+  it("client merge restores selectedTopic across slim DICE ticks", () => {
+    const state = baseRoom();
+    state.phase = "SCORE_REVEAL";
+    const rich = projectPublicState(state, "a");
+    expect(rich.selectedTopic?.id).toBe("t1");
+
+    state.phase = "DICE";
+    const slim = projectPublicState(state, "a");
+    expect(slim.selectedTopic).toBeNull();
+    const merged = mergePublicState(rich, slim);
+    expect(merged.selectedTopic?.id).toBe("t1");
+    expect(merged.selectedTopic).toBe(rich.selectedTopic);
   });
 
   it("omits heavy fields during WAGER and RESULTS", () => {

@@ -8,9 +8,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import dynamic from "next/dynamic";
 import { AddToHomeScreen } from "@/components/AddToHomeScreen";
 import { BrandMark } from "@/components/BrandMark";
-import { DiagPanel } from "@/components/DiagPanel";
 import { MotionSettle } from "@/components/MotionSettle";
 import { BeanAvatar } from "@/components/BeanAvatar";
 import { SettingsSheet } from "@/components/SettingsSheet";
@@ -41,6 +41,11 @@ import { hydrateStableClientId } from "@/lib/client-id";
 import { loadAvatarId } from "@/lib/avatar-prefs";
 import { pullProfileStatsFromServer } from "@/lib/profile-stats";
 import { StatsMergePrompt } from "@/components/StatsMergePrompt";
+
+const DiagPanel = dynamic(
+  () => import("@/components/DiagPanel").then((m) => m.DiagPanel),
+  { ssr: false },
+);
 
 const ADMIN_KEY = ADMIN_UNLOCK_KEY;
 const ADMIN_DISPLAY_NAME = "Admin";

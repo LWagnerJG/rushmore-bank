@@ -4423,11 +4423,11 @@ html.dice-your-turn::after {
   align-items: center;
   justify-content: center;
   text-align: center;
+  /* Compositor-only — padding was layout-thrashing every settle with no visual gain. */
   transition:
     transform 220ms ease,
     opacity 220ms ease,
-    background 220ms ease,
-    padding 220ms ease;
+    background 220ms ease;
 }
 .dice-result-readout-on {
   /* content present — height already reserved; no remount jump */

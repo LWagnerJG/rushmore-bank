@@ -27,30 +27,42 @@ export function mergePublicState(
   // Only merge when we already had a richer snapshot from this room.
   if (prev.code !== next.code) return next;
 
+  // Prefer prior refs when the slim wire omitted the heavy fields so memoized
+  // children can bail on === when only dice/pots/version changed.
+  const picks = next.picks.length > 0 ? next.picks : prev.picks;
+  const takenNormalized =
+    next.takenNormalized.length > 0
+      ? next.takenNormalized
+      : prev.takenNormalized;
+  const topicOptions =
+    next.topicOptions.length > 0 ? next.topicOptions : prev.topicOptions;
+  const topicVoteCounts =
+    Object.keys(next.topicVoteCounts).length > 0
+      ? next.topicVoteCounts
+      : prev.topicVoteCounts;
+  const scores = next.scores.length > 0 ? next.scores : prev.scores;
+  const rushmoreWhy =
+    Object.keys(next.rushmoreWhy).length > 0
+      ? next.rushmoreWhy
+      : prev.rushmoreWhy;
+  const humanVotedIds =
+    next.humanVotedIds.length > 0 ? next.humanVotedIds : prev.humanVotedIds;
+  const bankBeansReadyIds =
+    next.bankBeansReadyIds.length > 0
+      ? next.bankBeansReadyIds
+      : prev.bankBeansReadyIds;
+  const selectedTopic = next.selectedTopic ?? prev.selectedTopic;
+
   return {
     ...next,
-    picks: next.picks.length > 0 ? next.picks : prev.picks,
-    takenNormalized:
-      next.takenNormalized.length > 0
-        ? next.takenNormalized
-        : prev.takenNormalized,
-    topicOptions:
-      next.topicOptions.length > 0 ? next.topicOptions : prev.topicOptions,
-    topicVoteCounts:
-      Object.keys(next.topicVoteCounts).length > 0
-        ? next.topicVoteCounts
-        : prev.topicVoteCounts,
-    scores: next.scores.length > 0 ? next.scores : prev.scores,
-    rushmoreWhy:
-      Object.keys(next.rushmoreWhy).length > 0
-        ? next.rushmoreWhy
-        : prev.rushmoreWhy,
-    humanVotedIds:
-      next.humanVotedIds.length > 0 ? next.humanVotedIds : prev.humanVotedIds,
-    bankBeansReadyIds:
-      next.bankBeansReadyIds.length > 0
-        ? next.bankBeansReadyIds
-        : prev.bankBeansReadyIds,
-    selectedTopic: next.selectedTopic ?? prev.selectedTopic,
+    picks,
+    takenNormalized,
+    topicOptions,
+    topicVoteCounts,
+    scores,
+    rushmoreWhy,
+    humanVotedIds,
+    bankBeansReadyIds,
+    selectedTopic,
   };
 }

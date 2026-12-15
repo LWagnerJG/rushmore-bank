@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import dynamic from "next/dynamic";
 import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 import { shareInvite } from "@/lib/share-invite";
@@ -15,6 +15,11 @@ import {
   pullProfileStatsFromServer,
   sightProfileNickname,
 } from "@/lib/profile-stats";
+
+const InviteQr = dynamic(
+  () => import("@/components/InviteQr").then((m) => m.InviteQr),
+  { ssr: false },
+);
 
 const NAME_MAX = 18;
 
@@ -197,12 +202,9 @@ export function LobbyPanel({
           </button>
 
           <div className="lobby-qr" aria-label="Invite QR code">
-            <QRCodeSVG
+            <InviteQr
               value={url}
               size={108}
-              bgColor="#f5f0e7"
-              fgColor="#23483e"
-              level="M"
               marginSize={2}
               title={`Join room ${state.code}`}
             />
