@@ -17,6 +17,7 @@ import type {
 type Scenario =
   | "watching"
   | "your_turn"
+  | "first_roll"
   | "rolling"
   | "settled"
   | "bust"
@@ -167,7 +168,12 @@ function scenarioState(scenario: Scenario): PublicRoomState {
       break;
     case "your_turn":
       s.diceTurnSeat = 0;
+      s.lastDice = settledBroadcast(YOU_ID, 3, 4, false); // sticky prior roll
+      s.pots[YOU_ID] = 15;
+      break;
+    case "first_roll":
       // First personal roll — tray shows the discreet Tap to roll overlay.
+      s.diceTurnSeat = 0;
       s.personalRollCounts[YOU_ID] = 0;
       s.lastDice = null;
       s.pots[YOU_ID] = 15;
@@ -231,6 +237,7 @@ function scenarioState(scenario: Scenario): PublicRoomState {
 const SCENARIOS: { id: Scenario; label: string }[] = [
   { id: "watching", label: "Watching" },
   { id: "your_turn", label: "Your turn" },
+  { id: "first_roll", label: "First roll" },
   { id: "rolling", label: "Rolling" },
   { id: "settled", label: "Settled" },
   { id: "bust", label: "Bust" },
