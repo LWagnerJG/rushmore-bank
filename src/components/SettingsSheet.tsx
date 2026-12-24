@@ -59,7 +59,12 @@ type SheetPanel = "main" | "host" | "admin";
 type InitialPanel = SheetPanel | "avatar";
 
 const SHEET_OPEN_CLASS = "settings-sheet-open";
+/** Distance (px) before a body touch commits to dismiss-drag vs scroll. */
+const DRAG_ARM_PX = 12;
+/** Distance (px) that always dismisses on release. */
 const DISMISS_PX = 96;
+/** Downward velocity (px/ms) that dismisses with a shorter drag. */
+const DISMISS_VELOCITY = 0.55;
 const NAME_MAX = 18;
 
 function PencilIcon({
@@ -247,15 +252,30 @@ function SettingsSheetImpl({
   );
   const [mounted, setMounted] = useState(false);
   const [settled, setSettled] = useState(false);
-  const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const dragStartY = useRef<number | null>(null);
   const dragYRef = useRef(0);
+  const dragArmedRef = useRef(false);
+  const dragFromGrabberRef = useRef(false);
+  const lastMoveY = useRef(0);
+  const lastMoveT = useRef(0);
+  const velocityY = useRef(0);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const settledRef = useRef(false);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    settledRef.current = settled;
+  }, [settled]);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const inviteHref = useMemo(() => {
     if (!roomCode) return "";
@@ -293,8 +313,10 @@ function SettingsSheetImpl({
       setPanel("main");
       setAvatarOpen(false);
       setSettled(false);
-      setDragY(0);
       dragYRef.current = 0;
+      dragArmedRef.current = false;
+      dragFromGrabberRef.current = false;
+      velocityY.current = 0;
       setDragging(false);
       dragStartY.current = null;
       setInviteCopied(false);
@@ -379,6 +401,136 @@ function SettingsSheetImpl({
     };
   }, [open]);
 
+  /**
+   * Non-passive touch listeners so we can preventDefault while dismiss-dragging
+   * (stops iOS Safari rubber-banding / leaking scroll to the page behind).
+   * Drag offset is applied directly to --sheet-drag-y to avoid per-frame React
+   * re-renders that jitter the GPU transform.
+   */
+  useEffect(() => {
+    if (!open || !mounted) return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+
+    const applyDragY = (y: number) => {
+      dragYRef.current = y;
+      sheet.style.setProperty("--sheet-drag-y", `${y}px`);
+    };
+
+    const resetDrag = () => {
+      dragStartY.current = null;
+      dragArmedRef.current = false;
+      dragFromGrabberRef.current = false;
+      velocityY.current = 0;
+      applyDragY(0);
+      setDragging(false);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (!settledRef.current) return;
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (!t) return;
+      const target = e.target as Element | null;
+      const fromGrabber = Boolean(target?.closest?.(".settings-sheet-grabber"));
+      const scrollTop = bodyRef.current?.scrollTop ?? 0;
+
+      // Interactive controls keep their own gestures unless it's the grabber.
+      if (
+        !fromGrabber &&
+        target?.closest?.(
+          "button, a, input, textarea, select, [role='switch'], [role='option']",
+        )
+      ) {
+        dragStartY.current = null;
+        return;
+      }
+
+      dragFromGrabberRef.current = fromGrabber;
+      dragArmedRef.current = fromGrabber;
+      dragStartY.current = t.clientY;
+      lastMoveY.current = t.clientY;
+      lastMoveT.current = performance.now();
+      velocityY.current = 0;
+      applyDragY(0);
+
+      if (fromGrabber) {
+        setDragging(true);
+        return;
+      }
+      // Body: only track when scrolled to top — arm later on clear downward intent.
+      if (scrollTop > 0) {
+        dragStartY.current = null;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (dragStartY.current == null) return;
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (!t) return;
+
+      const rawDy = t.clientY - dragStartY.current;
+      const now = performance.now();
+      const dt = Math.max(1, now - lastMoveT.current);
+      velocityY.current = (t.clientY - lastMoveY.current) / dt;
+      lastMoveY.current = t.clientY;
+      lastMoveT.current = now;
+
+      if (!dragArmedRef.current) {
+        // Swipe up / content scroll — release tracking so pan-y can work.
+        if (rawDy < -DRAG_ARM_PX) {
+          resetDrag();
+          return;
+        }
+        const scrollTop = bodyRef.current?.scrollTop ?? 0;
+        if (scrollTop > 0) {
+          resetDrag();
+          return;
+        }
+        if (rawDy < DRAG_ARM_PX) return;
+        dragArmedRef.current = true;
+        setDragging(true);
+      }
+
+      const dy = Math.max(0, rawDy);
+      if (e.cancelable) e.preventDefault();
+      applyDragY(dy);
+    };
+
+    const onTouchEnd = () => {
+      if (dragStartY.current == null) return;
+      const dy = dragYRef.current;
+      const v = velocityY.current;
+      const shouldDismiss =
+        dragArmedRef.current &&
+        (dy >= DISMISS_PX || (dy > 40 && v >= DISMISS_VELOCITY));
+      dragStartY.current = null;
+      dragArmedRef.current = false;
+      dragFromGrabberRef.current = false;
+      velocityY.current = 0;
+      setDragging(false);
+      if (shouldDismiss) {
+        applyDragY(0);
+        onCloseRef.current();
+        return;
+      }
+      applyDragY(0);
+    };
+
+    sheet.addEventListener("touchstart", onTouchStart, { passive: true });
+    sheet.addEventListener("touchmove", onTouchMove, { passive: false });
+    sheet.addEventListener("touchend", onTouchEnd);
+    sheet.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      sheet.removeEventListener("touchstart", onTouchStart);
+      sheet.removeEventListener("touchmove", onTouchMove);
+      sheet.removeEventListener("touchend", onTouchEnd);
+      sheet.removeEventListener("touchcancel", onTouchEnd);
+      applyDragY(0);
+    };
+  }, [open, mounted]);
+
   if (!open || !mounted) return null;
 
   const showAdmin = isHost && adminUnlocked && !!send;
@@ -388,42 +540,6 @@ function SettingsSheetImpl({
   const nameEditable = Boolean(rename) && canRename && !rosterLocked;
   const nameLockedHint =
     rename && (!canRename || rosterLocked) ? "Change after the game" : "";
-
-  function onTouchStart(e: React.TouchEvent) {
-    if (!settled) return;
-    const t = e.touches[0];
-    if (!t) return;
-    const el = sheetRef.current;
-    const scrollTop = el?.querySelector(".settings-sheet-body")?.scrollTop ?? 0;
-    // Only start dismiss drag from the top of the scroll body / grabber.
-    if (scrollTop > 0) return;
-    dragStartY.current = t.clientY;
-    setDragging(true);
-  }
-
-  function onTouchMove(e: React.TouchEvent) {
-    if (dragStartY.current == null) return;
-    const t = e.touches[0];
-    if (!t) return;
-    const dy = Math.max(0, t.clientY - dragStartY.current);
-    dragYRef.current = dy;
-    setDragY(dy);
-  }
-
-  function onTouchEnd() {
-    if (dragStartY.current == null) return;
-    const dy = dragYRef.current;
-    dragStartY.current = null;
-    setDragging(false);
-    if (dy >= DISMISS_PX) {
-      dragYRef.current = 0;
-      setDragY(0);
-      onClose();
-      return;
-    }
-    dragYRef.current = 0;
-    setDragY(0);
-  }
 
   function pickAvatar(id: BeanAvatarId) {
     setAvatarId(id);
@@ -437,16 +553,6 @@ function SettingsSheetImpl({
     rename?.(next);
   }
 
-  // Drag offset via CSS var so it never fights the enter animation transform
-  // or slides the sheet off-center on iPhone viewports.
-  const sheetStyle =
-    settled && dragY > 0
-      ? ({
-          ["--sheet-drag-y" as string]: `${dragY}px`,
-          transition: dragging ? "none" : undefined,
-        } as React.CSSProperties)
-      : undefined;
-
   return createPortal(
     <div
       className="settings-sheet-backdrop"
@@ -459,23 +565,18 @@ function SettingsSheetImpl({
         role="dialog"
         aria-modal="true"
         aria-label="Profile"
-        style={sheetStyle}
         onClick={(e) => e.stopPropagation()}
         onAnimationEnd={(e) => {
           if (e.target !== sheetRef.current) return;
           if (e.animationName !== "profile-sheet-in") return;
           setSettled(true);
         }}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchEnd}
       >
         <div className="settings-sheet-grabber" aria-hidden="true">
           <span className="settings-sheet-grabber-pill" />
         </div>
 
-        <div className="settings-sheet-body">
+        <div ref={bodyRef} className="settings-sheet-body">
           {panel === "main" ? (
             <>
               <div className="profile-sheet-top">
@@ -548,43 +649,44 @@ function SettingsSheetImpl({
                 ) : null}
               </div>
 
-              {hasGames ? (
-                <>
-                  <div className="profile-stats" aria-label="All-time stats">
-                    <div className="profile-stat">
-                      <span className="profile-stat-value tabular-nums">
-                        {stats.wins}
-                      </span>
-                      <span className="profile-stat-label">Wins</span>
-                    </div>
-                    <div className="profile-stat">
-                      <span className="profile-stat-value tabular-nums">
-                        {stats.gamesPlayed}
-                      </span>
-                      <span className="profile-stat-label">Games</span>
-                    </div>
-                    <div className="profile-stat">
-                      <span className="profile-stat-value tabular-nums">
-                        {rate}%
-                      </span>
-                      <span className="profile-stat-label">Win rate</span>
-                    </div>
-                  </div>
-                  <p
-                    className="profile-alltime-beans type-meta"
-                    title="Place-weighted: 1st full score, 2nd half, 3rd a third…"
-                  >
-                    All-time beans{" "}
-                    <span className="tabular-nums">
-                      {formatAllTimeBeans(stats.allTimeBeans ?? 0)}
-                    </span>
-                  </p>
-                </>
-              ) : (
-                <p className="profile-stats-empty" aria-label="All-time stats">
-                  No games yet
+              <div
+                className="profile-stats"
+                aria-label={hasGames ? "All-time stats" : "No games yet"}
+              >
+                <div className="profile-stat">
+                  <span className="profile-stat-value tabular-nums">
+                    {stats.wins}
+                  </span>
+                  <span className="profile-stat-label">Wins</span>
+                </div>
+                <div className="profile-stat">
+                  <span className="profile-stat-value tabular-nums">
+                    {stats.gamesPlayed}
+                  </span>
+                  <span className="profile-stat-label">Games</span>
+                </div>
+                <div className="profile-stat">
+                  <span className="profile-stat-value tabular-nums">
+                    {rate}%
+                  </span>
+                  <span className="profile-stat-label">Win rate</span>
+                </div>
+              </div>
+
+              <div
+                className="profile-alltime-beans"
+                title="Place-weighted: 1st full score, 2nd half, 3rd a third…"
+              >
+                <p className="profile-alltime-beans-row">
+                  All-time beans{" "}
+                  <span className="tabular-nums">
+                    {formatAllTimeBeans(stats.allTimeBeans ?? 0)}
+                  </span>
                 </p>
-              )}
+                <p className="profile-alltime-beans-hint">
+                  1st 100% · 2nd 50% · 3rd 33%
+                </p>
+              </div>
 
               {rosterLocked &&
               configuredTopicRounds > 0 &&
