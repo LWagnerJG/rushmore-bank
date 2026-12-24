@@ -53,6 +53,7 @@ describe("profile-store helpers", () => {
       bestScore: 30,
       winStreak: 1,
       totalBeans: 30,
+      allTimeBeans: 30,
     });
     expect(
       applyGameToStoredStats(first!, {

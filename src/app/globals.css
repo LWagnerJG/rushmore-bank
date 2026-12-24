@@ -2306,7 +2306,7 @@ html.party-on .panel {
     calc(100svh - env(safe-area-inset-top, 0px) - var(--phase-pad-b) - 476px),
     260px
   );
-  /* Clears the TAP chip above and fits two dice across a 320px phone */
+  /* Clears the first-roll hint above and fits two dice across a 320px phone */
   --dice-die: min(138px, calc(var(--dice-tray-h) - 90px), calc(50vw - 50px));
 }
 
@@ -4230,16 +4230,19 @@ html.party-on .status-pill-ready {
   color: #9a4a32;
   background: #fffaf2;
   border: 1.5px solid rgba(196, 92, 58, 0.42);
+  /* Overlay must never steal the tray tap */
   pointer-events: none;
   text-shadow: none;
   box-shadow: none;
   animation: none;
+  white-space: nowrap;
 }
 .bean-dice-hint-first {
-  font-size: 0.88rem;
+  font-size: 0.72rem;
   line-height: 1.2;
-  letter-spacing: 0.18em;
-  padding: 0.24rem 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  padding: 0.22rem 0.7rem;
   border-color: rgba(196, 92, 58, 0.55);
   animation: dice-hint-fade-in 180ms ease-out both;
 }
@@ -5535,6 +5538,18 @@ html.settings-sheet-open body {
   color: var(--muted);
   text-align: center;
 }
+/* Settings-only place-weighted beans — quiet line under Wins/Games/Win rate */
+.profile-alltime-beans {
+  margin: 0.05rem 0 0;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--text) 55%, var(--muted));
+}
+.profile-alltime-beans .tabular-nums {
+  font-weight: 800;
+  color: var(--text);
+}
 /* Mid-game settings invite — room code + QR so a booted seat can rejoin */
 .settings-invite {
   display: flex;
@@ -6152,6 +6167,29 @@ html.settings-sheet-open body {
 }
 .bean-dice-hint-first {
   border-color: rgba(196, 92, 58, 0.55) !important;
+  letter-spacing: 0.06em !important;
+  text-transform: none !important;
+  font-size: 0.72rem !important;
+}
+
+/*
+ * Roll-miss warning — blink the timer slot (not .timer-pill itself; that
+ * stays color-only). Visible countdown digits remain the shared TimerPill.
+ */
+.dice-stage-timer-urgent {
+  animation: dice-miss-blink 700ms ease-in-out infinite;
+}
+.dice-stage-chrome-urgent .dice-up-title {
+  color: var(--coral-ink);
+}
+@keyframes dice-miss-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
 }
 
 /* Host topic settings — tucked behind a quiet Options row */
@@ -6272,7 +6310,8 @@ html.settings-sheet-open body {
   .dice-result-bust,
   .dice-result-fresh,
   .bank-confirm-backdrop,
-  .bank-confirm-modal {
+  .bank-confirm-modal,
+  .dice-stage-timer-urgent {
     animation: none !important;
   }
 }
@@ -6871,5 +6910,85 @@ html.settings-sheet-open body {
   .install-share-arrow {
     animation: none;
     opacity: 0.65;
+  }
+}
+
+/*
+ * iPhone Duo / foldable & dual-screen mobile — scoped so standard phones and
+ * desktops keep the current look. Uses viewport segments when available, plus
+ * coarse-pointer narrow cover (~320–360) and unfolded square/wide (~650–840).
+ */
+@supports (width: env(viewport-segment-width 0 0)) {
+  @media (horizontal-viewport-segments: 2) {
+    .dice-layout {
+      --dice-tray-h: clamp(
+        160px,
+        calc(
+          100svh - env(safe-area-inset-top, 0px) - var(--phase-pad-b) - 420px
+        ),
+        220px
+      );
+      --dice-die: min(
+        110px,
+        calc(var(--dice-tray-h) - 84px),
+        calc(env(viewport-segment-width 0 0) * 0.42)
+      );
+    }
+    .settings-sheet {
+      max-width: min(100%, env(viewport-segment-width 0 0));
+    }
+    .dice-stage-panel {
+      padding-inline: var(--space-2);
+    }
+  }
+}
+
+/* Cover / very narrow dual-pane phone — already-snug roster; tighten dice */
+@media (max-width: 360px) and (pointer: coarse) and (hover: none) {
+  .dice-layout {
+    --dice-tray-h: clamp(
+      168px,
+      calc(100svh - env(safe-area-inset-top, 0px) - var(--phase-pad-b) - 460px),
+      220px
+    );
+    --dice-die: min(120px, calc(var(--dice-tray-h) - 84px), calc(50vw - 36px));
+  }
+  .bean-dice-hint-first {
+    font-size: 0.66rem;
+    padding: 0.18rem 0.55rem;
+  }
+  .settings-sheet {
+    max-height: min(85dvh, 100svh);
+  }
+  .profile-stats {
+    gap: 0.35rem;
+  }
+}
+
+/*
+ * Unfolded dual / wide mobile — coarse + no-hover so desktop browser windows
+ * in the same width band are untouched.
+ */
+@media (min-width: 650px) and (max-width: 840px) and (pointer: coarse) and (hover: none) {
+  .dice-layout {
+    --dice-tray-h: clamp(
+      200px,
+      calc(100svh - env(safe-area-inset-top, 0px) - var(--phase-pad-b) - 400px),
+      280px
+    );
+    --dice-die: min(148px, calc(var(--dice-tray-h) - 90px), 28vw);
+  }
+  .dice-zone-strip {
+    max-width: 42rem;
+    margin-inline: auto;
+    width: 100%;
+  }
+  .dice-stage-panel {
+    max-width: 42rem;
+    margin-inline: auto;
+  }
+  .settings-sheet {
+    max-width: min(28rem, 92vw);
+    margin-inline: auto;
   }
 }

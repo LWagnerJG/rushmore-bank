@@ -72,13 +72,16 @@ describe("dice clutter-cut", () => {
     expect(dice).not.toMatch(/tabular-nums">—</);
   });
 
-  it("shows TAP chip on the first roll only", () => {
+  it("shows Tap to roll overlay on the first roll only", () => {
     expect(scene).toMatch(/canRoll && firstRollHint/);
+    expect(scene).toMatch(/Tap to roll/);
     expect(scene).not.toMatch(/\{canRoll && \(/);
   });
 
   it("timer is the shared seconds pill — no ROLL/TURN caption over it", () => {
-    expect(dice).toMatch(/<TimerPill[\s\S]*?label=\{timerLabel\}[\s\S]*?urgentAt=\{5\}/);
+    expect(dice).toMatch(
+      /<TimerPill[\s\S]*?label=\{timerLabel\}[\s\S]*?urgentAt=\{rollMissUrgentAt\(\)\}/,
+    );
     expect(dice).not.toMatch(/dice-timer|showTimerLabel|DecisionTimer/);
     expect(dice).not.toMatch(/\{active \? left : "—"\}/);
   });

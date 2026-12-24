@@ -296,8 +296,11 @@ export function DiceScene({
           />
         </div>
         {canRoll && firstRollHint && (
-          <span className="bean-dice-hint bean-dice-hint-first" aria-hidden="true">
-            TAP
+          <span
+            className="bean-dice-hint bean-dice-hint-first"
+            aria-hidden="true"
+          >
+            Tap to roll
           </span>
         )}
       </button>

@@ -6,10 +6,12 @@
 
 import { getStableClientId } from "@/lib/client-id";
 import { getPartyHost } from "@/lib/party";
+import { weightedBeansForPlace } from "@/lib/all-time-beans";
 import {
   emptyStoredProfileStats,
   mergeStoredProfileStats,
   type MergeCandidate,
+  type StoredGameLedgerEntry,
   type StoredProfileStats,
 } from "@/shared/profile-store";
 
@@ -23,6 +25,13 @@ export type ProfileStats = {
   recordedGameIds: string[];
   /** Sum of final stone totals across recorded games. */
   totalBeans: number;
+  /**
+   * Place-weighted all-time beans (shown only in Settings).
+   * 1st = 100% of score, 2nd = 50%, 3rd ≈ 33.3%, nth = score/n.
+   */
+  allTimeBeans: number;
+  /** Recent games with place — empty when no historical ledger existed. */
+  gameLedger: StoredGameLedgerEntry[];
   imported?: boolean;
 };
 
@@ -39,6 +48,8 @@ export function emptyProfileStats(): ProfileStats {
     winStreak: 0,
     recordedGameIds: [],
     totalBeans: 0,
+    allTimeBeans: 0,
+    gameLedger: [],
   };
 }
 
@@ -60,11 +71,36 @@ function toStored(stats: ProfileStats, nickname?: string): StoredProfileStats {
   return {
     ...emptyStoredProfileStats(),
     ...stats,
+    allTimeBeans: stats.allTimeBeans ?? 0,
+    gameLedger: stats.gameLedger ?? [],
     nickname,
   };
 }
 
+function normalizeLedger(
+  raw: StoredProfileStats["gameLedger"],
+): StoredGameLedgerEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (e): e is StoredGameLedgerEntry =>
+        !!e &&
+        typeof e.gameId === "string" &&
+        typeof e.score === "number" &&
+        typeof e.rank === "number" &&
+        typeof e.beans === "number",
+    )
+    .slice(-MAX_RECORDED_IDS);
+}
+
 function fromStored(stats: StoredProfileStats): ProfileStats {
+  const gameLedger = normalizeLedger(stats.gameLedger);
+  const allTimeBeans =
+    gameLedger.length > 0
+      ? Math.round(
+          gameLedger.reduce((sum, e) => sum + e.beans, 0) * 10,
+        ) / 10
+      : Math.max(0, Number(stats.allTimeBeans) || 0);
   return {
     wins: Math.max(0, Number(stats.wins) || 0),
     gamesPlayed: Math.max(0, Number(stats.gamesPlayed) || 0),
@@ -74,6 +110,8 @@ function fromStored(stats: StoredProfileStats): ProfileStats {
       ? stats.recordedGameIds.filter((x): x is string => typeof x === "string")
       : [],
     totalBeans: Math.max(0, Number(stats.totalBeans) || 0),
+    allTimeBeans,
+    gameLedger,
     imported: Boolean(stats.imported),
   };
 }
@@ -128,6 +166,8 @@ export type RecordGameResultInput = {
   score: number;
   /** True when tied for first (or sole winner). */
   won: boolean;
+  /** Competition rank (1-based). Defaults to 1 when won, else 2. */
+  rank?: number;
   nickname?: string;
 };
 
@@ -146,6 +186,12 @@ export function recordGameResult(
   if (prev.recordedGameIds.includes(gameId)) return null;
 
   const score = Math.max(0, Math.floor(input.score));
+  const rank = Math.max(
+    1,
+    Math.floor(input.rank ?? (input.won ? 1 : 2)),
+  );
+  const beans = weightedBeansForPlace(score, rank);
+  const entry: StoredGameLedgerEntry = { gameId, score, rank, beans };
   const next: ProfileStats = {
     wins: prev.wins + (input.won ? 1 : 0),
     gamesPlayed: prev.gamesPlayed + 1,
@@ -153,11 +199,47 @@ export function recordGameResult(
     winStreak: input.won ? prev.winStreak + 1 : 0,
     recordedGameIds: [...prev.recordedGameIds, gameId].slice(-MAX_RECORDED_IDS),
     totalBeans: (prev.totalBeans ?? 0) + score,
+    allTimeBeans: Math.round(((prev.allTimeBeans ?? 0) + beans) * 10) / 10,
+    gameLedger: [...(prev.gameLedger ?? []), entry].slice(-MAX_RECORDED_IDS),
     imported: prev.imported,
   };
   saveProfileStats(clientId, next);
   void pushProfileStatsToServer(clientId, next, input.nickname);
   return next;
+}
+
+/**
+ * Competition rank for `youId` among seated players (ties share a place).
+ * Spectators are ignored. Returns null when the player isn't seated.
+ */
+export function standingRankForPlayer(
+  players: ReadonlyArray<{ id: string; role?: string; stones: number; name?: string }>,
+  youId: string,
+): number | null {
+  const seated = players
+    .filter((p) => (p.role ?? "player") === "player")
+    .map((p) => ({
+      id: p.id,
+      name: p.name ?? p.id,
+      stones: p.stones,
+    }));
+  const me = seated.find((p) => p.id === youId);
+  if (!me) return null;
+  const sorted = [...seated].sort((a, b) => {
+    if (b.stones !== a.stones) return b.stones - a.stones;
+    return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+  });
+  let lastStones: number | null = null;
+  let rank = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const p = sorted[i]!;
+    if (lastStones === null || p.stones !== lastStones) {
+      rank = i + 1;
+      lastStones = p.stones;
+    }
+    if (p.id === youId) return rank;
+  }
+  return null;
 }
 
 /** Pull server copy and merge into local cache. */

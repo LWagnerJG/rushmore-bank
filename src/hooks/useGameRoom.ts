@@ -26,6 +26,7 @@ import {
   gameResultId,
   isGameWinner,
   recordGameResult,
+  standingRankForPlayer,
 } from "@/lib/profile-stats";
 import {
   isRematchLobbyReset,
@@ -417,11 +418,14 @@ export function useGameRoom(
             });
             // Device-local all-time stats — once per gameId (reconnect-safe).
             if (msg.state.phase === "GAME_RESULTS" && role === "player") {
+              const rank =
+                standingRankForPlayer(msg.state.players, msg.youId) ?? undefined;
               recordGameResult({
                 clientId: getStableClientId(),
                 gameId: gameResultId(msg.state.code, msg.state.createdAt),
                 score: me.stones,
                 won: isGameWinner(msg.state.players, msg.youId),
+                rank,
                 nickname: me.name,
               });
             }
