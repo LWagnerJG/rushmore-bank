@@ -27,6 +27,7 @@ import { shareInvite } from "@/lib/share-invite";
 import { HostAiJudgeCue } from "./HostAiJudgeCue";
 import { readAdminUnlocked } from "@/lib/admin-session";
 import { BeanAvatar } from "./BeanAvatar";
+import { formatAllTimeBeans } from "@/lib/all-time-beans";
 import {
   emptyProfileStats,
   loadProfileStats,
@@ -548,26 +549,37 @@ function SettingsSheetImpl({
               </div>
 
               {hasGames ? (
-                <div className="profile-stats" aria-label="All-time stats">
-                  <div className="profile-stat">
-                    <span className="profile-stat-value tabular-nums">
-                      {stats.wins}
-                    </span>
-                    <span className="profile-stat-label">Wins</span>
+                <>
+                  <div className="profile-stats" aria-label="All-time stats">
+                    <div className="profile-stat">
+                      <span className="profile-stat-value tabular-nums">
+                        {stats.wins}
+                      </span>
+                      <span className="profile-stat-label">Wins</span>
+                    </div>
+                    <div className="profile-stat">
+                      <span className="profile-stat-value tabular-nums">
+                        {stats.gamesPlayed}
+                      </span>
+                      <span className="profile-stat-label">Games</span>
+                    </div>
+                    <div className="profile-stat">
+                      <span className="profile-stat-value tabular-nums">
+                        {rate}%
+                      </span>
+                      <span className="profile-stat-label">Win rate</span>
+                    </div>
                   </div>
-                  <div className="profile-stat">
-                    <span className="profile-stat-value tabular-nums">
-                      {stats.gamesPlayed}
+                  <p
+                    className="profile-alltime-beans type-meta"
+                    title="Place-weighted: 1st full score, 2nd half, 3rd a third…"
+                  >
+                    All-time beans{" "}
+                    <span className="tabular-nums">
+                      {formatAllTimeBeans(stats.allTimeBeans ?? 0)}
                     </span>
-                    <span className="profile-stat-label">Games</span>
-                  </div>
-                  <div className="profile-stat">
-                    <span className="profile-stat-value tabular-nums">
-                      {rate}%
-                    </span>
-                    <span className="profile-stat-label">Win rate</span>
-                  </div>
-                </div>
+                  </p>
+                </>
               ) : (
                 <p className="profile-stats-empty" aria-label="All-time stats">
                   No games yet

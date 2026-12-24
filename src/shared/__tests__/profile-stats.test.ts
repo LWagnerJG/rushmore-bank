@@ -58,6 +58,7 @@ describe("profile stats persistence", () => {
       bestScore: 42,
       winStreak: 1,
       totalBeans: 42,
+      allTimeBeans: 42,
     });
     expect(recordGameResult({ clientId, gameId, score: 99, won: true })).toBe(
       null,
@@ -137,6 +138,7 @@ describe("profile chrome wiring", () => {
     expect(room).toMatch(/nickname=\{profileName\}/);
     expect(sheet).toMatch(/aria-label="Profile"/);
     expect(sheet).toMatch(/profile-stats/);
+    expect(sheet).toMatch(/profile-alltime-beans/);
     expect(sheet).toMatch(/No games yet/);
     expect(sheet).toMatch(/Sound/);
     expect(sheet).toMatch(/settings-invite|settings-room-code/);

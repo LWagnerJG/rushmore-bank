@@ -18,6 +18,13 @@ import { BeanBusterStamp } from "@/components/BeanBusterStamp";
 import { HostSkipSheet } from "@/components/HostSkipSheet";
 import { feedback } from "@/lib/feedback";
 import { cueYourTurn } from "@/lib/your-turn";
+import { watchSecondsLeft } from "@/lib/countdown";
+import {
+  cancelRollMissSpeech,
+  cueRollMissWarning,
+  isRollMissUrgent,
+  rollMissUrgentAt,
+} from "@/lib/roll-miss-cue";
 import { RULES } from "@/shared/rules";
 import { hostSkipReady, presenceCue } from "@/shared/presence";
 import { railYouLabel } from "@/shared/you-label";
@@ -254,6 +261,8 @@ export function DicePanel({
   const [bankConfirm, setBankConfirm] = useState(false);
   /** Host Skip sheet — opened by tapping a post-grace away roller. */
   const [skipSheetOpen, setSkipSheetOpen] = useState(false);
+  /** True in the final seconds before idle-bank timeout (roller only). */
+  const [missUrgent, setMissUrgent] = useState(false);
   const canBank =
     you.role === "player" &&
     classifyPullOut({
@@ -279,6 +288,12 @@ export function DicePanel({
     const timer = setTimeout(() => setBusy(false), 1000);
     return () => clearTimeout(timer);
   }, [busy]);
+
+  // Drop the local busy lock when the seat or phase moves on — otherwise a
+  // late 1s timer can block the next legitimate tap after a fast seat change.
+  useEffect(() => {
+    setBusy(false);
+  }, [state.diceTurnSeat, state.diceSubphase]);
 
   useEffect(() => {
     setSkipSheetOpen(false);
@@ -441,6 +456,28 @@ export function DicePanel({
   const timerLive =
     (timerUntil != null || timerPaused) && !rolling && !settling;
   const timerLabel = myTurn ? "Roll" : "Turn";
+  const missWarnLive = myTurn && timerLive && !timerPaused;
+
+  // Final warning window: blink the timer slot + audible tick / "Your roll".
+  useEffect(() => {
+    if (!missWarnLive || timerUntil == null) {
+      setMissUrgent(false);
+      cancelRollMissSpeech();
+      return;
+    }
+    const turnKey = `dice-miss:${state.code}:${state.diceTurnSeat}:${timerUntil}`;
+    return watchSecondsLeft(timerUntil, (left) => {
+      const urgent = isRollMissUrgent(left);
+      setMissUrgent(urgent);
+      cueRollMissWarning({
+        secondsLeft: left,
+        turnKey,
+        enabled: true,
+      });
+    });
+  }, [missWarnLive, timerUntil, state.code, state.diceTurnSeat]);
+
+  useEffect(() => () => cancelRollMissSpeech(), []);
 
   // Bust banner follows the live revealed roll on SETTLED (not sticky).
   const bustMoment = readout.showBust;
@@ -488,7 +525,9 @@ export function DicePanel({
         aria-label="Dice stage"
       >
         <div className="dice-stage-panel">
-          <header className="dice-stage-chrome">
+          <header
+            className={`dice-stage-chrome${missUrgent && myTurn ? " dice-stage-chrome-urgent" : ""}`}
+          >
             <div className="dice-stage-role">
               <h2 className="dice-up-title">
                 {myTurn ? "Your roll" : `${roller?.name ?? "Player"} is up`}
@@ -548,14 +587,16 @@ export function DicePanel({
               })()}
             </div>
             <div
-              className={`dice-stage-timer ${timerLive ? "dice-stage-timer-live" : "dice-stage-timer-idle"}`}
+              className={`dice-stage-timer ${timerLive ? "dice-stage-timer-live" : "dice-stage-timer-idle"}${
+                missUrgent && myTurn ? " dice-stage-timer-urgent" : ""
+              }`}
               aria-hidden={!timerLive}
             >
               <TimerPill
                 until={timerUntil}
                 paused={timerPaused}
                 label={timerLabel}
-                urgentAt={5}
+                urgentAt={rollMissUrgentAt()}
                 announce={myTurn && timerLive}
               />
             </div>

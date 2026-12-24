@@ -167,7 +167,9 @@ function scenarioState(scenario: Scenario): PublicRoomState {
       break;
     case "your_turn":
       s.diceTurnSeat = 0;
-      s.lastDice = settledBroadcast(YOU_ID, 3, 4, false); // sticky prior roll
+      // First personal roll — tray shows the discreet Tap to roll overlay.
+      s.personalRollCounts[YOU_ID] = 0;
+      s.lastDice = null;
       s.pots[YOU_ID] = 15;
       break;
     case "rolling":

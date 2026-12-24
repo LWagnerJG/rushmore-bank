@@ -348,7 +348,7 @@ describe("iOS unlock + WebAudio sfx", () => {
     }
   });
 
-  it("covers required cue kinds including confirm", () => {
+  it("covers required cue kinds including confirm and roll_warn", () => {
     const kinds: SfxKind[] = [
       "your_turn",
       "dice_tick",
@@ -358,6 +358,7 @@ describe("iOS unlock + WebAudio sfx", () => {
       "bank",
       "winner",
       "confirm",
+      "roll_warn",
     ];
     for (const k of kinds) {
       expect(sfxDebounceMs(k)).toBeGreaterThan(0);

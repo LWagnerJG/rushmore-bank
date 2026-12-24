@@ -20,7 +20,8 @@ export type SfxKind =
   | "bust"
   | "bank"
   | "winner"
-  | "confirm";
+  | "confirm"
+  | "roll_warn";
 
 /** Per-kind debounce so identical events never stack (ticks/settles/etc.). */
 const KIND_DEBOUNCE_MS: Record<SfxKind, number> = {
@@ -32,6 +33,7 @@ const KIND_DEBOUNCE_MS: Record<SfxKind, number> = {
   bank: 300,
   winner: 800,
   confirm: 200,
+  roll_warn: 450,
 };
 
 /** Minimal silent WAV — opens the iOS media channel from a gesture. */
@@ -171,6 +173,10 @@ function onContextStateChange(): void {
   const state = ctxState();
   if (state === "interrupted" || state === "suspended") {
     unlocked = false;
+    // Listeners were dropped after the first unlock — re-arm so the next
+    // tap can prime again after an interrupt (call / Siri / background).
+    gestureBound = false;
+    if (isSoundEnabled()) armGestureUnlock();
   }
   if (state === "running") {
     unlocked = true;
@@ -495,6 +501,24 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         start: t + 0.15,
         dur: 0.12,
         gain: 0.022,
+      });
+      break;
+    case "roll_warn":
+      // Short urgent chime — one tick per second in the miss window.
+      tone(audio, {
+        type: "sine",
+        freq: 880,
+        start: t,
+        dur: 0.07,
+        gain: 0.04,
+      });
+      tone(audio, {
+        type: "triangle",
+        freq: 660,
+        freqEnd: 520,
+        start: t + 0.05,
+        dur: 0.1,
+        gain: 0.028,
       });
       break;
   }

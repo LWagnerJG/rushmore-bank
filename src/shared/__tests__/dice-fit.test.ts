@@ -60,7 +60,7 @@ describe("dice screen fits a 375×667 phone", () => {
     expect(heights).toEqual(["height"]);
   });
 
-  it("sizes the die from the tray so the first-roll TAP chip stays clear", () => {
+  it("sizes the die from the tray so the first-roll Tap to roll chip stays clear", () => {
     expect(decl(layout, "--dice-die")).toBe(
       "min(138px, calc(var(--dice-tray-h) - 90px), calc(50vw - 50px))",
     );
@@ -70,10 +70,12 @@ describe("dice screen fits a 375×667 phone", () => {
 
     const hint = rule(".bean-dice-hint");
     const first = rule(".bean-dice-hint-first");
+    expect(decl(hint, "pointer-events")).toBe("none");
     const [padY] = decl(first, "padding").split(" ");
+    const fontSize = decl(first, "font-size").replace(" !important", "");
     const chipBottom =
       px(decl(hint, "top").replace(" !important", "")) +
-      px(decl(first, "font-size")) * Number(decl(first, "line-height")) +
+      px(fontSize) * Number(decl(first, "line-height")) +
       2 * px(padY) +
       2 * 1.5;
     // The die is centred, so `tray - 90px` leaves 45px above it.

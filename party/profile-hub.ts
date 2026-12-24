@@ -183,6 +183,8 @@ export class ProfileHub {
       gameId?: string;
       score?: number;
       won?: boolean;
+      rank?: number;
+      beans?: number;
       nickname?: string;
     };
     if (!isValidDeviceId(body.deviceId) || !body.gameId) {
@@ -194,6 +196,8 @@ export class ProfileHub {
       gameId: body.gameId,
       score: Number(body.score) || 0,
       won: Boolean(body.won),
+      rank: body.rank != null ? Number(body.rank) : undefined,
+      beans: body.beans != null ? Number(body.beans) : undefined,
     });
     if (!next) {
       return json({ deviceId: body.deviceId, stats: prev, deduped: true });
