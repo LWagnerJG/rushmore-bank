@@ -5111,14 +5111,17 @@ html.settings-sheet-open body {
   overscroll-behavior: none;
 }
 .settings-sheet-backdrop {
-  /* Flex box stays viewport-sized so align-items:flex-end pins the sheet
-     to the real screen bottom — NOT to a bleed that extends past it. */
+  /* Flex box MUST match the visible app shell. 100lvh is taller than the
+     on-screen Safari viewport when the URL bar is showing; flex-end then
+     parks the sheet below the fold and overflow:hidden clips a harsh cream
+     band through Sound / All-time beans. Use --app-h (visual viewport). */
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
-  height: 100dvh;
-  height: 100lvh;
+  height: var(--app-h, 100dvh);
+  max-height: 100%;
+  max-height: var(--app-h, 100dvh);
   z-index: 60;
   display: flex;
   align-items: flex-end;
@@ -5127,9 +5130,12 @@ html.settings-sheet-open body {
   padding: 0;
   box-sizing: border-box;
   overflow: hidden;
+  /* Keep page behind inert while the sheet is open */
+  touch-action: none;
+  overscroll-behavior: none;
 }
 .settings-sheet-backdrop::before {
-  /* Uniform soft scrim covering the ENTIRE viewport + rubber-band bleed */
+  /* Soft scrim — may bleed past the flex box; sheet itself stays pinned */
   content: "";
   position: absolute;
   top: -80px;
@@ -5137,8 +5143,8 @@ html.settings-sheet-open body {
   bottom: calc(-120px - env(safe-area-inset-bottom, 0px));
   left: 0;
   width: 100%;
-  height: calc(100lvh + 200px + env(safe-area-inset-bottom, 0px));
-  height: calc(100dvh + 200px + env(safe-area-inset-bottom, 0px));
+  height: calc(100% + 200px + env(safe-area-inset-bottom, 0px));
+  height: calc(var(--app-h, 100dvh) + 200px + env(safe-area-inset-bottom, 0px));
   background: rgba(20, 30, 25, 0.4);
   pointer-events: none;
   z-index: 0;
@@ -5148,8 +5154,9 @@ html.settings-sheet-open body {
   z-index: 1;
   width: 100%;
   max-width: 28rem;
-  max-height: 85vh;
-  max-height: 85dvh;
+  /* Cap to the real visible height so content scrolls inside the sheet */
+  max-height: min(85vh, 100%);
+  max-height: min(85dvh, var(--app-h, 100dvh));
   margin: 0 auto;
   left: 0;
   right: 0;
@@ -5160,22 +5167,27 @@ html.settings-sheet-open body {
   display: flex;
   flex-direction: column;
   gap: 0;
-  /* Safe-area only — no extra cream dead band under the sheet content. */
+  /* Clip to the rounded cream sheet — body scrolls; never paint past the
+     max-height edge (that read as a harsh cream band through Sound). */
+  overflow: hidden;
+  /* Safe-area only — cream paints through the home indicator, no dead band. */
   padding-bottom: env(safe-area-inset-bottom, 0px);
   /* Drag offset lives in a CSS var so swipe never fights the enter animation
      or drifts the sheet off-center on iPhone widths. */
   --sheet-drag-y: 0px;
   transform: translate3d(0, var(--sheet-drag-y), 0);
-  animation: profile-sheet-in 220ms ease-out both;
+  animation: profile-sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
   will-change: transform;
-  transition: transform 180ms ease-out;
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  touch-action: pan-y;
 }
 .settings-sheet-settled {
   animation: none;
   transform: translate3d(0, var(--sheet-drag-y), 0);
 }
 .settings-sheet-dragging {
-  transition: none;
+  transition: none !important;
+  touch-action: none;
 }
 .settings-sheet-grabber {
   display: flex;
@@ -5186,6 +5198,8 @@ html.settings-sheet-open body {
   min-height: 1.35rem;
   cursor: grab;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .settings-sheet-grabber-pill {
   width: 2.65rem;
@@ -5199,15 +5213,16 @@ html.settings-sheet-open body {
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  padding: 0.2rem 1.15rem 0.35rem;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  /* Bottom pad clears the last card's radius above the sheet's safe-area cream */
+  padding: 0.2rem 1.15rem 1.15rem;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
 }
 .settings-sheet-body:has(.avatar-picker-grid) {
   gap: 0.45rem;
-  padding-bottom: 0.2rem;
 }
 .settings-sheet-close {
   display: inline-grid;
@@ -5538,17 +5553,41 @@ html.settings-sheet-open body {
   color: var(--muted);
   text-align: center;
 }
-/* Settings-only place-weighted beans — quiet line under Wins/Games/Win rate */
+/* Settings-only place-weighted beans — always visible under Wins/Games/Win rate */
 .profile-alltime-beans {
-  margin: 0.05rem 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem 0.4rem;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--cream, #f5f0e7) 55%, #fff);
   text-align: center;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--text) 55%, var(--muted));
 }
-.profile-alltime-beans .tabular-nums {
+.profile-alltime-beans-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--text) 70%, var(--muted));
+}
+.profile-alltime-beans-row .tabular-nums {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1.05rem;
   font-weight: 800;
   color: var(--text);
+}
+.profile-alltime-beans-hint {
+  margin: 0;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  color: var(--muted);
+  opacity: 0.9;
 }
 /* Mid-game settings invite — room code + QR so a booted seat can rejoin */
 .settings-invite {
@@ -6958,7 +6997,7 @@ html.settings-sheet-open body {
     padding: 0.18rem 0.55rem;
   }
   .settings-sheet {
-    max-height: min(85dvh, 100svh);
+    max-height: min(85dvh, var(--app-h, 100svh));
   }
   .profile-stats {
     gap: 0.35rem;

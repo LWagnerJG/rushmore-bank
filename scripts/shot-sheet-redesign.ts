@@ -47,10 +47,11 @@ async function injectStandaloneSafeArea(
           "quarry:profile-stats:sheet-demo",
           JSON.stringify({
             wins: 3,
-            gamesPlayed: 5,
+            gamesPlayed: 14,
             bestScore: 48,
             winStreak: 2,
             totalBeans: 120,
+            allTimeBeans: 86.5,
             recordedGameIds: ["A:1", "B:2", "C:3"],
           }),
         );

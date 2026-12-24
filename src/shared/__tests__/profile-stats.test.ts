@@ -140,6 +140,7 @@ describe("profile chrome wiring", () => {
     expect(sheet).toMatch(/profile-stats/);
     expect(sheet).toMatch(/profile-alltime-beans/);
     expect(sheet).toMatch(/No games yet/);
+    expect(sheet).toMatch(/1st 100% · 2nd 50% · 3rd 33%/);
     expect(sheet).toMatch(/Sound/);
     expect(sheet).toMatch(/settings-invite|settings-room-code/);
     expect(sheet).toMatch(/Host options/);
@@ -157,7 +158,11 @@ describe("profile chrome wiring", () => {
     expect(css).toMatch(/\.profile-btn\s*\{/);
     expect(css).toMatch(/\.profile-stats\s*\{/);
     expect(css).toMatch(/\.settings-sheet-backdrop::before/);
-    expect(css).toMatch(/100lvh/);
+    // Sheet backdrop tracks --app-h (not height:100lvh) so iOS Safari can't clip it
+    const backdropBlock =
+      css.match(/\.settings-sheet-backdrop\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(backdropBlock).toMatch(/--app-h/);
+    expect(backdropBlock).not.toMatch(/height:\s*100lvh/);
     const btnBlock = css.slice(
       css.indexOf(".profile-btn {"),
       css.indexOf(".room-chrome-phase"),

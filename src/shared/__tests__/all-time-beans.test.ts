@@ -122,6 +122,10 @@ describe("all-time beans UI placement", () => {
     expect(sheet).toMatch(/profile-alltime-beans/);
     expect(sheet).toMatch(/All-time beans/);
     expect(sheet).toMatch(/formatAllTimeBeans/);
+    // Always visible (even at 0) with place-weighting hint
+    expect(sheet).toMatch(/1st 100% · 2nd 50% · 3rd 33%/);
+    expect(sheet).toMatch(/profile-alltime-beans-hint/);
+    expect(sheet).toMatch(/stats\.allTimeBeans \?\? 0/);
     expect(room).not.toMatch(/All-time beans|allTimeBeans|profile-alltime/);
     expect(home).not.toMatch(/All-time beans|profile-alltime-beans/);
     expect(dice).not.toMatch(/All-time beans|allTimeBeans/);

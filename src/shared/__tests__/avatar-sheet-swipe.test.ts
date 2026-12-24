@@ -64,15 +64,19 @@ describe("swipe-down sheet dismiss (safe mid-round)", () => {
   it("keeps a visible grab handle and swipe-dismiss on the profile sheet", () => {
     expect(sheet).toMatch(/settings-sheet-grabber/);
     expect(sheet).toMatch(/DISMISS_PX\s*=\s*96/);
-    expect(sheet).toMatch(/onTouchStart/);
-    expect(sheet).toMatch(/onTouchMove/);
-    expect(sheet).toMatch(/onTouchEnd/);
+    expect(sheet).toMatch(/DRAG_ARM_PX/);
+    expect(sheet).toMatch(/DISMISS_VELOCITY/);
+    expect(sheet).toMatch(/addEventListener\("touchstart"/);
+    expect(sheet).toMatch(/addEventListener\("touchmove"/);
+    expect(sheet).toMatch(/passive:\s*false/);
     expect(sheet).toMatch(/dragYRef/);
     expect(sheet).toMatch(/--sheet-drag-y/);
     expect(sheet).toMatch(/settings-sheet-settled/);
+    expect(sheet).toMatch(/dragArmedRef/);
     expect(css).toMatch(/\.settings-sheet-grabber-pill/);
     expect(css).toMatch(/--sheet-drag-y/);
     expect(css).toMatch(/\.settings-sheet-settled/);
+    expect(css).toMatch(/\.settings-sheet-dragging/);
   });
 
   it("does not swipe-dismiss bank confirm mid-dice (accidental flick would cost a turn)", () => {
