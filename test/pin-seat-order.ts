@@ -1,7 +1,7 @@
 /**
  * Scenario tests often assume a fixed roller (usually seat 0 = "A").
- * Production `beginDice` crypto-shuffles seatOrder; pin afterward so those
- * tests stay deterministic. Fairness of the shuffle is covered by rng tests.
+ * Production `beginDice` keeps game-start seat order and rotates the first
+ * roller via `starterOffset`; pin afterward so those tests stay deterministic.
  */
 import type { QuarryServer } from "../party/server";
 

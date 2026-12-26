@@ -60,6 +60,7 @@ import {
   upsertDraftPick,
   validateAndMapJudgments,
   fisherYatesShuffle,
+  diceStarterSeatIndex,
 } from "../src/shared/engine";
 import {
   botDelayMs,
@@ -2973,22 +2974,6 @@ export class QuarryServer extends Server<Env> {
     await this.beginDice();
   }
 
-  /**
-   * Crypto Fisher–Yates reshuffle of seatOrder + player.seat indices.
-   * Used at game start and at the start of every dice round so first roller
-   * and full roll order are fair — never join order / host / index 0.
-   */
-  private reshuffleSeatOrder() {
-    if (this.state.seatOrder.length <= 1) return;
-    const shuffled = fisherYatesShuffle(this.state.seatOrder);
-    this.state.seatOrder = shuffled;
-    this.state.players = this.state.players.map((p) => {
-      if (p.role !== "player") return { ...p, seat: null };
-      const idx = shuffled.indexOf(p.id);
-      return { ...p, seat: idx >= 0 ? idx : null };
-    });
-  }
-
   async beginDice() {
     this.state.phase = "DICE";
     this.state.diceRoundStartedAt = Date.now();
@@ -2998,14 +2983,13 @@ export class QuarryServer extends Server<Env> {
     this.state.bustedPlayerIdsThisRound = [];
     this.state.diceIdlePauseRemainingMs = null;
     this.state.partyPrompt = null;
-    // Fresh random roll order every dice round (full permutation).
-    this.reshuffleSeatOrder();
-    const first = this.state.seatOrder.find((id) =>
-      this.state.diceActiveIds.includes(id),
+    // Keep game-start seat order. Rotate first roller via starterOffset
+    // (same offset as draft) so each topic a different seat opens the table.
+    this.state.diceTurnSeat = diceStarterSeatIndex(
+      this.state.seatOrder,
+      this.state.diceActiveIds,
+      this.state.starterOffset,
     );
-    this.state.diceTurnSeat = first
-      ? this.state.seatOrder.indexOf(first)
-      : 0;
     bump(this.state);
     await this.startDiceTurn();
   }

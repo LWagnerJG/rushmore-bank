@@ -98,7 +98,7 @@ describe("crypto Fisher–Yates seat shuffle", () => {
   });
 });
 
-describe("beginDice reshuffles full roll order every round", () => {
+describe("beginDice rotates first roller (keeps seat order)", () => {
   function diceRoom(code: string) {
     const { server } = createTestServer(code);
     server.state.players = ["A", "B", "C", "D"].map((id, seat) => ({
@@ -113,74 +113,37 @@ describe("beginDice reshuffles full roll order every round", () => {
     }));
     server.state.seatOrder = ["A", "B", "C", "D"];
     server.state.rosterLocked = true;
+    server.state.starterOffset = 0;
     server.state.pots = { A: 10, B: 10, C: 10, D: 10 };
     server.state.protectedStones = { A: 10, B: 10, C: 10, D: 10 };
     server.state.diceActiveIds = ["A", "B", "C", "D"];
     return server;
   }
 
-  it("first roller is uniform — not stuck on seat 0 / join order", async () => {
-    const server = diceRoom("FAIR");
-    const firstCounts: Record<string, number> = {
-      A: 0,
-      B: 0,
-      C: 0,
-      D: 0,
-    };
-    const trials = 600;
-    for (let i = 0; i < trials; i++) {
-      // Reset join order before each beginDice — production still reshuffles.
+  it("first roller follows starterOffset — not a fresh reshuffle", async () => {
+    const server = diceRoom("ROT");
+    const expected = ["A", "B", "C", "D", "A"];
+    for (let i = 0; i < expected.length; i++) {
+      server.state.starterOffset = i % 4;
       server.state.seatOrder = ["A", "B", "C", "D"];
       server.state.diceActiveIds = ["A", "B", "C", "D"];
       server.state.pots = { A: 10, B: 10, C: 10, D: 10 };
       await server.beginDice();
-      const first = server.currentDicePlayerId();
-      expect(first).toBeTruthy();
-      firstCounts[first!]! += 1;
-      expect([...server.state.seatOrder].sort()).toEqual(["A", "B", "C", "D"]);
+      expect(server.currentDicePlayerId()).toBe(expected[i]);
+      expect(server.state.seatOrder).toEqual(["A", "B", "C", "D"]);
     }
-    const expected = trials / 4;
-    const counts = ["A", "B", "C", "D"].map((id) => firstCounts[id]!);
-    expect(chiSquare(counts, expected)).toBeLessThan(chiSquareCritical(3));
-    // Host/join-first must not dominate (biased sort used to stick here).
-    expect(firstCounts.A!).toBeLessThan(expected * 1.35);
   });
 
-  it("consecutive rounds reshuffle again (not frozen after game start)", async () => {
-    const server = diceRoom("RNDS");
-    // One game: many rounds. Do NOT reset seatOrder to join order between
-    // rounds — beginDice must re-permute whatever order the prior round left.
-    const firstCounts: Record<string, number> = {
-      A: 0,
-      B: 0,
-      C: 0,
-      D: 0,
-    };
-    let sameFirstAsPrev = 0;
-    let prevFirst: string | null = null;
-    let orderChanged = 0;
-    const rounds = 500;
-    for (let i = 0; i < rounds; i++) {
-      const before = [...server.state.seatOrder];
+  it("consecutive rounds keep seat order stable", async () => {
+    const server = diceRoom("STABLE");
+    const locked = ["A", "B", "C", "D"];
+    for (let i = 0; i < 8; i++) {
+      server.state.starterOffset = i % 4;
       server.state.diceActiveIds = ["A", "B", "C", "D"];
       server.state.pots = { A: 10, B: 10, C: 10, D: 10 };
       await server.beginDice();
-      const after = [...server.state.seatOrder];
-      expect([...after].sort()).toEqual(["A", "B", "C", "D"]);
-      if (after.some((id, j) => id !== before[j])) orderChanged += 1;
-      const first = server.currentDicePlayerId()!;
-      firstCounts[first]! += 1;
-      if (prevFirst != null && first === prevFirst) sameFirstAsPrev += 1;
-      prevFirst = first;
+      expect(server.state.seatOrder).toEqual(locked);
     }
-    // Almost every round should change the permutation (P(same)=1/24).
-    expect(orderChanged).toBeGreaterThan(rounds * 0.85);
-    // Same first roller twice in a row ≈ 25% for 4 players — not ~100%.
-    expect(sameFirstAsPrev / (rounds - 1)).toBeLessThan(0.4);
-    expect(sameFirstAsPrev / (rounds - 1)).toBeGreaterThan(0.1);
-    const expected = rounds / 4;
-    const counts = ["A", "B", "C", "D"].map((id) => firstCounts[id]!);
-    expect(chiSquare(counts, expected)).toBeLessThan(chiSquareCritical(3));
   });
 });
 
@@ -266,6 +229,7 @@ describe("no biased Array.sort comparator in party server", () => {
     );
     expect(src).not.toMatch(/\.sort\(\s*\(\)\s*=>\s*Math\.random\s*\(\s*\)\s*-\s*0\.5\s*\)/);
     expect(src).toMatch(/fisherYatesShuffle/);
-    expect(src).toMatch(/reshuffleSeatOrder/);
+    expect(src).toMatch(/diceStarterSeatIndex/);
+    expect(src).not.toMatch(/reshuffleSeatOrder/);
   });
 });

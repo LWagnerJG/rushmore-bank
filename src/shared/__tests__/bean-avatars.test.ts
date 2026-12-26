@@ -14,17 +14,19 @@ const rootDir = resolve(srcDir, "..");
 const read = (p: string) => readFileSync(resolve(srcDir, p), "utf8");
 
 describe("bean avatars", () => {
-  it("has 20 logo-matched ids and stable hashing", () => {
-    expect(BEAN_AVATAR_IDS).toHaveLength(20);
+  it("has 40 logo-matched ids and stable hashing", () => {
+    expect(BEAN_AVATAR_IDS).toHaveLength(40);
     expect(BEAN_AVATAR_IDS[0]).toBe("aviator");
     expect(BEAN_AVATAR_IDS[19]).toBe("fishbowl");
+    expect(BEAN_AVATAR_IDS[39]).toBe("sparkles");
     expect(isBeanAvatarId("cyber-visor")).toBe(true);
+    expect(isBeanAvatarId("crown")).toBe(true);
     expect(isBeanAvatarId("pirate")).toBe(false);
     expect(avatarIdFromSeed("device-a")).toBe(avatarIdFromSeed("device-a"));
     expect(normalizeAvatarId("top-hat")).toBe("top-hat");
     expect(BEAN_AVATAR_IDS).toContain(normalizeAvatarId("nope", "seed-x"));
     expect(beanAvatarSrc("star")).toMatch(/^\/avatars\/star\.webp\?v=\d+$/);
-    expect(beanAvatarSrc("star")).toMatch(/\?v=7\b/);
+    expect(beanAvatarSrc("star")).toMatch(/\?v=8\b/);
   });
 
   it("ships WebP files for every id", () => {

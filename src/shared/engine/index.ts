@@ -100,6 +100,7 @@ export {
   type TrayPaintModel,
 } from "./die-face";
 export { currentUpPlayerId } from "./up-seat";
+export { diceStarterSeatIndex } from "./dice-starter";
 export {
   classifyStateVersion,
   shouldRequestResync,

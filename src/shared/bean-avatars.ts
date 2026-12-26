@@ -24,6 +24,26 @@ export const BEAN_AVATAR_IDS = [
   "mullet",
   "clown",
   "fishbowl",
+  "crown",
+  "cowboy",
+  "party-hat",
+  "bucket-hat",
+  "chef",
+  "cap",
+  "halo",
+  "horns",
+  "round-glasses",
+  "heart-glasses",
+  "star-glasses",
+  "monocle",
+  "ski-goggles",
+  "bowtie",
+  "scarf",
+  "mustache",
+  "bandana",
+  "chain",
+  "blush",
+  "sparkles",
 ] as const;
 
 export type BeanAvatarId = (typeof BEAN_AVATAR_IDS)[number];
@@ -49,10 +69,30 @@ export const BEAN_AVATAR_LABELS: Record<BeanAvatarId, string> = {
   mullet: "Mullet",
   clown: "Clown",
   fishbowl: "Fishbowl",
+  crown: "Crown",
+  cowboy: "Cowboy",
+  "party-hat": "Party hat",
+  "bucket-hat": "Bucket hat",
+  chef: "Chef",
+  cap: "Cap",
+  halo: "Halo",
+  horns: "Horns",
+  "round-glasses": "Round glasses",
+  "heart-glasses": "Heart glasses",
+  "star-glasses": "Star glasses",
+  monocle: "Monocle",
+  "ski-goggles": "Ski goggles",
+  bowtie: "Bow tie",
+  scarf: "Scarf",
+  mustache: "Mustache",
+  bandana: "Bandana",
+  chain: "Gold chain",
+  blush: "Blush",
+  sparkles: "Sparkles",
 };
 
 /** Cache-bust when art is re-cropped / re-exported. */
-const AVATAR_ASSET_VER = "7";
+const AVATAR_ASSET_VER = "8";
 
 /** Public path for a bean avatar WebP. */
 export function beanAvatarSrc(id: BeanAvatarId): string {
