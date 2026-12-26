@@ -71,6 +71,7 @@ pot = W
 ## Bank / Dice (exact)
 
 - After wagers, every seated player with **pot ≥ 1** enters dice. Empty pots auto-bank / skip so the table cannot soft-lock on endless rolls.
+- First roller rotates with the topic starter (`starterOffset`): round 1 seat 0, round 2 seat 1, … cycling the room. Empty pots are skipped forward. Seat order itself stays the fair shuffle from game start (not reshuffled each dice round).
 - **Personal continuous turn**: when you’re up, keep rolling until you **Bank** or **bust**. Do **not** pass after each roll. After bank/bust, the next active seat gets their own continuous turn. Waiting players watch.
 - 2d6. Outcomes affect **only** the roller.
 - **Any total of 7 is a bust** (pot=0, exit turn) — including the **first roll** of a player’s turn. No safe-first / freebie seven.
