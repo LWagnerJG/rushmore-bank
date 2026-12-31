@@ -42,7 +42,7 @@ describe("draft pick keyboard contracts", () => {
   });
 
   it("submits on one tap without moving focus, and on Enter / Go", () => {
-    expect(draft).toMatch(/aria-disabled=\{!canPrimary\}/);
+    expect(draft).toMatch(/aria-disabled=\{!canPrimary/);
     expect(draft).not.toMatch(/(?<![-\w])disabled=\{!canPrimary\}/);
     expect(draft).toMatch(/onMouseDown=\{keepFieldFocus\}/);
     expect(draft).toMatch(/e\.preventDefault\(\)/);

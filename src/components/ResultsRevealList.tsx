@@ -10,6 +10,7 @@ import {
   rankStandings,
   revealOrderIndices,
   revealSchedule,
+  standingRankLabel,
   WINNER_SWEEP_MS,
 } from "@/lib/results-reveal";
 import { feedback } from "@/lib/feedback";
@@ -35,6 +36,7 @@ export function ResultsRevealList({
   currencyName,
   revealKey,
   showWinnerSweep = false,
+  finale = false,
   onRevealDone,
 }: {
   ranked: Player[];
@@ -44,6 +46,8 @@ export function ResultsRevealList({
   revealKey: string;
   /** GAME_RESULTS only — green sweep on winner row(s) after they appear last. */
   showWinnerSweep?: boolean;
+  /** Full-screen finale: ordinals + podium emphasis for 1st/2nd/3rd. */
+  finale?: boolean;
   /** Fires once when the last→first reveal finishes (or is skipped / restored). */
   onRevealDone?: () => void;
 }) {
@@ -225,7 +229,13 @@ export function ResultsRevealList({
 
   return (
     <ol
-      className="results-reveal stack-sm"
+      className={[
+        "results-reveal",
+        "stack-sm",
+        finale ? "results-reveal-finale" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onClick={done ? undefined : finish}
       onKeyDown={
         done
@@ -249,6 +259,10 @@ export function ResultsRevealList({
         const shown = revealedSet.has(i);
         const winnerSweep =
           showWinnerSweep && sweepOn && row.isWinner && shown;
+        const podium =
+          finale && row.rank >= 1 && row.rank <= 3
+            ? `results-reveal-row-place-${row.rank}`
+            : "";
         return (
           <li
             key={row.id}
@@ -258,6 +272,7 @@ export function ResultsRevealList({
               "font-extrabold",
               shown ? "results-reveal-row-on" : "results-reveal-row-off",
               winnerSweep ? "results-reveal-row-winner" : "",
+              podium,
             ]
               .filter(Boolean)
               .join(" ")}
@@ -266,7 +281,9 @@ export function ResultsRevealList({
             {winnerSweep ? (
               <span className="endgame-winner-sweep" aria-hidden="true" />
             ) : null}
-            <span className="results-reveal-rank tabular-nums">{row.rank}</span>
+            <span className="results-reveal-rank tabular-nums">
+              {finale ? standingRankLabel(row.rank) : row.rank}
+            </span>
             <span className="results-reveal-name">
               {row.isYou ? nameWithYouSuffix(row.name) : row.name}
             </span>

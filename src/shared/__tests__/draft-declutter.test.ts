@@ -105,7 +105,7 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
       draft.indexOf("draft-turn-line"),
     );
     expect(draft).toMatch(/onMouseDown=\{keepFieldFocus\}/);
-    expect(draft).toMatch(/aria-disabled=\{!canPrimary\}/);
+    expect(draft).toMatch(/aria-disabled=\{!canPrimary/);
     const row = rule(".draft-composer-row");
     expect(row).toMatch(/min-height:\s*var\(--tap-min\)/);
   });

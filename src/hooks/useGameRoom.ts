@@ -95,6 +95,7 @@ export function isBenignRaceError(message: string | null | undefined): boolean {
     case "Wait your turn":
     case "Roll already committed — wait for settle":
     case "Cannot bank now":
+    case "Turn just started":
       return true;
     default:
       return false;
@@ -117,6 +118,7 @@ export function isAlwaysQuietRaceError(
     case "Wait your turn":
     case "Roll already committed — wait for settle":
     case "Cannot bank now":
+    case "Turn just started":
       return true;
     default:
       return false;

@@ -111,7 +111,7 @@ describe("results reveal", () => {
 
   it("wires ResultsRevealList into ResultsPanel with tap-to-skip", () => {
     expect(panel).toMatch(/ResultsRevealList/);
-    expect(panel).toMatch(/showWinnerSweep=\{final\}/);
+    expect(panel).toMatch(/showWinnerSweep/);
     expect(list).toMatch(/tap to skip/i);
     expect(list).toMatch(/prefersReducedMotion|prefers-reduced-motion/);
     expect(list).toMatch(/onClick/);
@@ -126,6 +126,7 @@ describe("results reveal", () => {
     expect(panel).toMatch(/Rematch/);
     expect(panel).toMatch(/rematchReadyCast/);
     expect(panel).toMatch(/>\s*Home\s*</);
+    expect(panel).toMatch(/endgame-finale/);
     expect(panel).not.toMatch(/Same room|no re-joins|endgame-winner-kicker/i);
     expect(panel).not.toMatch(/results-reveal-hint/);
     expect(list).not.toMatch(/results-reveal-hint/);

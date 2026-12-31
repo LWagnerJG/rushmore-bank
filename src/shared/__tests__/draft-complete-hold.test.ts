@@ -5,6 +5,7 @@ import type { Connection } from "partyserver";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RULES } from "../rules";
 import { createTestServer } from "../../../test/party-server-harness";
+import { lockCurrentPastGuard } from "../../../test/draft-lock";
 
 const reviewPanel = readFileSync(
   resolve(__dirname, "../../components/ReviewPanel.tsx"),
@@ -69,15 +70,12 @@ describe("draft-complete hold before voting", () => {
     // Two seats × four picks = 8 turns.
     const texts = ["a", "b", "c", "d", "e", "f", "g", "h"];
     for (let i = 0; i < texts.length; i++) {
-      const turnId = server.currentDraftPlayerId();
-      assert.ok(turnId);
-      await server.handleLockIn(turnId, texts[i]!);
+      await lockCurrentPastGuard(server, texts[i]!);
     }
     expect(server.state.phase).toBe("REVIEW");
-    expect(server.state.phaseDeadlineAt).toBe(
-      START + RULES.draftCompleteHoldMs,
-    );
-    expect(harness.deadline()).toBe(START + RULES.draftCompleteHoldMs);
+    const expected = Date.now() + RULES.draftCompleteHoldMs;
+    expect(server.state.phaseDeadlineAt).toBe(expected);
+    expect(harness.deadline()).toBe(expected);
   });
 
   it("advances to voting together when the hold alarm fires", async () => {
@@ -85,12 +83,11 @@ describe("draft-complete hold before voting", () => {
     await server.beginDraft();
     const texts = ["a", "b", "c", "d", "e", "f", "g", "h"];
     for (let i = 0; i < texts.length; i++) {
-      const turnId = server.currentDraftPlayerId();
-      assert.ok(turnId);
-      await server.handleLockIn(turnId, texts[i]!);
+      await lockCurrentPastGuard(server, texts[i]!);
     }
     expect(server.state.phase).toBe("REVIEW");
-    vi.setSystemTime(START + RULES.draftCompleteHoldMs + 1);
+    const holdEnds = server.state.phaseDeadlineAt!;
+    vi.setSystemTime(holdEnds + 1);
     await server.onPhaseTimeout();
     expect(server.state.phase).toBe("VOTING_AND_JUDGING");
   });
@@ -138,12 +135,12 @@ describe("draft-complete hold before voting", () => {
     await server.beginDraft();
     const texts = ["a", "b", "c", "d", "e", "f", "g", "h"];
     for (let i = 0; i < texts.length; i++) {
-      const turnId = server.currentDraftPlayerId();
-      assert.ok(turnId);
-      await server.handleLockIn(turnId, texts[i]!);
+      await lockCurrentPastGuard(server, texts[i]!);
     }
     expect(server.state.phase).toBe("REVIEW");
-    expect(g.harness.deadline()).toBe(START + RULES.draftCompleteHoldMs);
+    expect(g.harness.deadline()).toBe(
+      Date.now() + RULES.draftCompleteHoldMs,
+    );
     // Soft-disconnect last seat mid-hold — REVIEW alarm stays room-owned.
     const conn = { id: "B", send() {} } as unknown as Connection;
     server.onClose(conn, 1000, "", true);
@@ -159,5 +156,12 @@ describe("draft-complete hold before voting", () => {
     expect(reviewPanel).toMatch(/draftCompleteHoldMs|reviewSeconds/);
     expect(css).toMatch(/\.draft-all-in-title/);
     expect(css).toMatch(/draft-all-in-pop/);
+  });
+
+  it("callouts the last lock-in so every client sees what just landed", () => {
+    expect(reviewPanel).toMatch(/draft-last-pick/);
+    expect(reviewPanel).toMatch(/locked in/);
+    expect(reviewPanel).toMatch(/highlightTurnIndex/);
+    expect(css).toMatch(/\.draft-last-pick-text/);
   });
 });

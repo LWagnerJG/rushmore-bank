@@ -254,6 +254,12 @@ export interface RoomState {
   pickDeadlineAt: number | null;
   pickPaused: boolean;
   pickPauseRemainingMs: number | null;
+  /**
+   * Wall-clock when the current draft seat became active (server).
+   * Clients use this with `RULES.draftTurnEntryGuardMs` so a late stash tap
+   * cannot race into lock_in. Null outside DRAFT/CORRECTION.
+   */
+  draftTurnStartedAt: number | null;
   correctionTargetPickId: string | null;
   correctionReason: "duplicate" | "invalid" | null;
   /** Slot 0–3 being redone (Mount Rushmore index). */
@@ -355,6 +361,8 @@ export interface PublicRoomState {
   pickDeadlineAt: number | null;
   pickPaused: boolean;
   pickPauseRemainingMs: number | null;
+  /** When the current draft seat became active — drives the stash/entry guard. */
+  draftTurnStartedAt: number | null;
   correctionTargetPickId: string | null;
   correctionReason: "duplicate" | "invalid" | null;
   /** Slot 0–3 being redone (Mount Rushmore index), when in CORRECTION. */
@@ -617,6 +625,7 @@ export function emptyRoomState(code: string): RoomState {
     pickDeadlineAt: null,
     pickPaused: false,
     pickPauseRemainingMs: null,
+    draftTurnStartedAt: null,
     correctionTargetPickId: null,
     correctionReason: null,
     correctionPickIndex: null,

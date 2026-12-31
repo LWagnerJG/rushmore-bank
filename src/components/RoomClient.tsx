@@ -374,6 +374,8 @@ export function RoomClient({
     );
   }
 
+  const finale = phase === "GAME_RESULTS";
+
   return (
     <RoomActionsProvider value={roomActions}>
     <main
@@ -381,9 +383,12 @@ export function RoomClient({
         // Lock the shell; scroll lives in .room-phase-scroll below the chrome.
         // Scrolling the whole flex main + shrinkable animate-rise child let the
         // cream safe-area padding read as an opaque band over Topic vibes.
-        "app-shell app-shell-lock mx-auto flex max-w-md flex-col px-[var(--page-pad-x)] pt-0"
+        // GAME_RESULTS: dedicated full-screen finale (no room chrome).
+        "app-shell app-shell-lock mx-auto flex max-w-md flex-col px-[var(--page-pad-x)] pt-0" +
+        (finale ? " endgame-shell" : "")
       }
     >
+      {!finale ? (
       <header
         className={
           "room-chrome shrink-0 -mx-[var(--page-pad-x)] " +
@@ -455,6 +460,9 @@ export function RoomClient({
           ) : null}
         </div>
       </header>
+      ) : (
+        <div className="endgame-shell-safe" aria-hidden="true" />
+      )}
 
       {/*
         PlayerRail sits OUTSIDE .room-chrome so up-seat glow/transform never

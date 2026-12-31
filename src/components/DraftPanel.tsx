@@ -7,9 +7,11 @@ import {
   type Player,
   type PublicRoomState,
 } from "@/shared/types";
+import { RULES } from "@/shared/rules";
 import { loadStash, saveStash } from "@/lib/party";
 import { cueYourTurn, resetYourTurnCue } from "@/lib/your-turn";
 import { draftStatusLine } from "@/lib/draft-status";
+import { draftEntryGuardActive } from "@/lib/draft-turn-guard";
 import { DraftBoard } from "@/components/DraftBoard";
 
 export function DraftPanel({
@@ -27,12 +29,16 @@ export function DraftPanel({
   const [queue, setQueue] = useState<string[]>([]);
   const [saveFailed, setSaveFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const pending = useRef<{ text: string; turn: number } | null>(null);
   const topicId = state.selectedTopic?.id ?? "none";
   const seat = state.draftOrder[state.draftCursor];
   const turnId = state.seatOrder[seat];
   const turnPlayer = state.players.find((p) => p.id === turnId);
   const myTurn = turnId === youId && you.role === "player";
+  const entryGuarded =
+    myTurn &&
+    draftEntryGuardActive(state.draftTurnStartedAt, now, RULES.draftTurnEntryGuardMs);
   const selectedTaken = state.takenNormalized.includes(normalizePick(selection));
   // Find absolute index of our next turn after the current cursor.
   const nextTurnIndex = state.draftOrder.findIndex(
@@ -97,6 +103,23 @@ export function DraftPanel({
     cueYourTurn(`draft:${state.code}:${state.draftCursor}`);
   }, [myTurn, state.pickPaused, state.code, state.draftCursor]);
 
+  // Tick while the server-stamped entry guard is open so the button unlocks
+  // without waiting for the next room broadcast.
+  useEffect(() => {
+    if (!myTurn || state.draftTurnStartedAt == null) return;
+    const endsAt = state.draftTurnStartedAt + RULES.draftTurnEntryGuardMs;
+    const tick = () => {
+      const t = Date.now();
+      setNow(t);
+      return t >= endsAt;
+    };
+    if (tick()) return;
+    const id = window.setInterval(() => {
+      if (tick()) window.clearInterval(id);
+    }, 50);
+    return () => window.clearInterval(id);
+  }, [myTurn, state.draftTurnStartedAt, state.draftCursor]);
+
   function persist(next: string[]) {
     setQueue(next);
     try {
@@ -123,6 +146,7 @@ export function DraftPanel({
     const clean = text.trim();
     if (
       !myTurn ||
+      entryGuarded ||
       !clean ||
       state.takenNormalized.includes(normalizePick(clean)) ||
       state.pickPaused ||
@@ -137,7 +161,8 @@ export function DraftPanel({
 
   function applyStash(text: string) {
     if (state.takenNormalized.includes(normalizePick(text))) return;
-    if (myTurn && !state.pickPaused && !busy) {
+    // During the entry guard, chips only fill the field — never lock.
+    if (myTurn && !entryGuarded && !state.pickPaused && !busy) {
       lock(text);
       return;
     }
@@ -145,8 +170,12 @@ export function DraftPanel({
   }
 
   function primaryAction() {
-    if (myTurn) lock();
-    else addToQueue(selection);
+    // Turn flipped to us mid-tap: keep the stash they meant, not an entry.
+    if (!myTurn || entryGuarded) {
+      addToQueue(selection);
+      return;
+    }
+    lock();
   }
 
   // Draft controls never take focus: the pick field (and keyboard) stays up,
@@ -155,21 +184,27 @@ export function DraftPanel({
     e.preventDefault();
   }
 
-  const canPrimary = myTurn
-    ? Boolean(
-        selection.trim() &&
-          !selectedTaken &&
-          !state.pickPaused &&
-          !busy,
-      )
-    : Boolean(
-        selection.trim() &&
-          !selectedTaken &&
-          queue.length < 40 &&
-          !queue.some(
-            (item) => normalizePick(item) === normalizePick(selection),
-          ),
-      );
+  const canStash = Boolean(
+    selection.trim() &&
+      !selectedTaken &&
+      queue.length < 40 &&
+      !queue.some(
+        (item) => normalizePick(item) === normalizePick(selection),
+      ),
+  );
+  const canLock = Boolean(
+    myTurn &&
+      !entryGuarded &&
+      selection.trim() &&
+      !selectedTaken &&
+      !state.pickPaused &&
+      !busy,
+  );
+  // During the guard the button stays tappable for stash, but looks dimmed
+  // so the brief block on Lock in does not feel like a dead control.
+  const showAsLock = myTurn && !entryGuarded;
+  const canPrimary = showAsLock ? canLock : canStash;
+  const submitDimmed = myTurn && entryGuarded;
 
   const status = draftStatusLine({
     phase: state.phase,
@@ -204,7 +239,7 @@ export function DraftPanel({
               id="selected-pick"
               className="draft-pick-input"
               placeholder={
-                myTurn ? "Type your answer" : "Park a pick in your stash"
+                showAsLock ? "Type your answer" : "Park a pick in your stash"
               }
               value={selection}
               maxLength={48}
@@ -222,19 +257,31 @@ export function DraftPanel({
             />
             <button
               type="button"
-              className={
-                myTurn
+              className={[
+                showAsLock
                   ? "btn-primary btn-your-turn draft-pick-submit"
-                  : "btn-secondary draft-pick-submit"
+                  : "btn-secondary draft-pick-submit",
+                submitDimmed ? "draft-pick-submit-guard" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-disabled={!canPrimary || undefined}
+              aria-label={
+                submitDimmed
+                  ? "Stash it — lock in opens in a moment"
+                  : undefined
               }
-              aria-disabled={!canPrimary}
               onMouseDown={keepFieldFocus}
               onClick={() => {
                 if (canPrimary) primaryAction();
               }}
             >
               <span>
-                {myTurn ? (busy ? "Locking…" : "Lock in") : "Stash it"}
+                {showAsLock
+                  ? busy
+                    ? "Locking…"
+                    : "Lock in"
+                  : "Stash it"}
               </span>
             </button>
           </div>
@@ -242,7 +289,7 @@ export function DraftPanel({
           {queue.length > 0 ? (
             <div className="draft-stash">
               <p className="draft-stash-meta">
-                {`Your stash · ${queue.length}${myTurn ? " · tap to lock" : ""}`}
+                {`Your stash · ${queue.length}${showAsLock ? " · tap to lock" : ""}`}
                 {saveFailed ? " · won’t survive a reload" : ""}
               </p>
               <ul className="draft-stash-list">
@@ -250,8 +297,8 @@ export function DraftPanel({
                   const taken = state.takenNormalized.includes(
                     normalizePick(text),
                   );
-                  const canLock =
-                    myTurn && !taken && !state.pickPaused && !busy;
+                  const canLockChip =
+                    showAsLock && !taken && !state.pickPaused && !busy;
                   const selected = selection.trim() === text;
                   return (
                     <li key={text} className="draft-stash-item">
@@ -261,7 +308,7 @@ export function DraftPanel({
                           "stash-chip",
                           taken
                             ? "stash-chip-taken"
-                            : canLock
+                            : canLockChip
                               ? "stash-chip-ready"
                               : selected
                                 ? "stash-chip-selected"
@@ -269,7 +316,7 @@ export function DraftPanel({
                         ].join(" ")}
                         aria-disabled={taken || undefined}
                         aria-label={
-                          canLock
+                          canLockChip
                             ? `Lock in ${text}`
                             : taken
                               ? `${text} already taken`

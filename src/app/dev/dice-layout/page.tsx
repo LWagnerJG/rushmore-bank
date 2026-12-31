@@ -82,6 +82,7 @@ function baseState(): PublicRoomState {
     pickDeadlineAt: null,
     pickPaused: false,
     pickPauseRemainingMs: null,
+    draftTurnStartedAt: null,
     correctionTargetPickId: null,
     correctionReason: null,
     correctionPickIndex: null,

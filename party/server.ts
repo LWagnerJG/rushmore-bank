@@ -162,6 +162,11 @@ function migrateState(raw: RoomState): RoomState {
     newAllTimeHigh: Boolean(
       (raw as RoomState & { newAllTimeHigh?: boolean }).newAllTimeHigh,
     ),
+    draftTurnStartedAt:
+      typeof (raw as RoomState & { draftTurnStartedAt?: number | null })
+        .draftTurnStartedAt === "number"
+        ? (raw as RoomState).draftTurnStartedAt
+        : null,
     // Migrate legacy party prompt kinds / stale spicy|niche vibes
     partyPrompt: migratePartyPrompt(raw.partyPrompt),
     settings: {
@@ -647,6 +652,7 @@ export class QuarryServer extends Server<Env> {
       s.judgeStatus ?? "",
       s.pickPaused ? "1" : "0",
       s.pickDeadlineAt ?? "",
+      s.draftTurnStartedAt ?? "",
       s.phaseDeadlineAt ?? "",
       s.wagerDeadlineAt ?? "",
       s.diceIdlePauseRemainingMs ?? "",
@@ -2151,6 +2157,9 @@ export class QuarryServer extends Server<Env> {
 
   async startPickClock() {
     if (await this.skipAwaySeatIfCurrent()) return;
+    // Stamp when this seat became current — clients + lock_in share the
+    // entry guard so a late “Stash it” tap cannot race into an accidental lock.
+    this.state.draftTurnStartedAt = Date.now();
     this.state.pickDeadlineAt =
       Date.now() + (RULES.pickClockSeconds + RULES.pickGraceSeconds) * 1000;
     await this.setAlarmAt(this.state.pickDeadlineAt, {
@@ -2179,6 +2188,16 @@ export class QuarryServer extends Server<Env> {
     if (this.state.phase === "CORRECTION") {
       await this.applyCorrectionLockIn(id, clean);
       return;
+    }
+
+    // Server-authoritative stash/entry guard — reject early lock_in so a
+    // client that flipped to “my turn” mid-tap cannot commit by accident.
+    // Private stash never reaches the server; the client parks the text.
+    if (
+      this.state.draftTurnStartedAt != null &&
+      Date.now() - this.state.draftTurnStartedAt < RULES.draftTurnEntryGuardMs
+    ) {
+      throw new Error("Turn just started");
     }
 
     // Normal draft — never overwrite an already-filled turn; never exceed 4.
@@ -2478,6 +2497,8 @@ export class QuarryServer extends Server<Env> {
         ? RULES.reviewSeconds * 1000
         : RULES.draftCompleteHoldMs;
     this.state.phase = "REVIEW";
+    this.state.draftTurnStartedAt = null;
+    this.state.pickDeadlineAt = null;
     this.state.phaseDeadlineAt = Date.now() + holdMs;
     bump(this.state);
     await this.setAlarmAt(this.state.phaseDeadlineAt, {

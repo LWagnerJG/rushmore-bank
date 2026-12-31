@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createTestServer } from "../../../test/party-server-harness";
+import { lockInPastGuard } from "../../../test/draft-lock";
 import { RULES } from "../rules";
 import {
   HOST_SKIP_GRACE_MS,
@@ -181,7 +182,7 @@ describe("disconnect action grace + host skip + rejoin", () => {
   it("reconnects the same id mid-game and restores the seat", async () => {
     const { server } = draftGame();
     await server.beginDraft();
-    await server.handleLockIn("A", "chips");
+    await lockInPastGuard(server, "A", "chips");
     assert.equal(server.state.draftCursor, 1);
     server.onClose({ id: "B", send() {} } as unknown as Connection, 1000, "", true);
     await vi.advanceTimersByTimeAsync(RULES.disconnectActionGraceMs + 50);
@@ -208,7 +209,7 @@ describe("disconnect action grace + host skip + rejoin", () => {
   it("reclaims a disconnected seat by unique nickname on a new connection id", async () => {
     const { server } = draftGame();
     await server.beginDraft();
-    await server.handleLockIn("A", "pretzel");
+    await lockInPastGuard(server, "A", "pretzel");
     server.onClose({ id: "B", send() {} } as unknown as Connection, 1000, "", true);
     await vi.advanceTimersByTimeAsync(RULES.disconnectActionGraceMs + 50);
     await Promise.resolve();
@@ -241,7 +242,7 @@ describe("disconnect action grace + host skip + rejoin", () => {
   it("rejects a stale host skip after lock_in advances the cursor", async () => {
     const { server } = draftGame();
     await server.beginDraft();
-    await server.handleLockIn("A", "salsa");
+    await lockInPastGuard(server, "A", "salsa");
     assert.equal(server.state.draftCursor, 1);
     assert.equal(server.state.picks.length, 1);
     await server.handleHostSkipDraft("A", 0);
@@ -271,7 +272,7 @@ describe("disconnect action grace + host skip + rejoin", () => {
     await Promise.resolve();
     assert.equal(server.state.players.find((p) => p.id === "B")?.connected, false);
     assert.equal(server.seatPastDisconnectGrace("B"), true);
-    await server.handleLockIn("A", "chips");
+    await lockInPastGuard(server, "A", "chips");
     assert.equal(server.state.picks.some((p) => p.playerId === "B"), true);
     assert.match(
       server.state.picks.find((p) => p.playerId === "B")!.text,
@@ -296,7 +297,7 @@ describe("disconnect action grace + host skip + rejoin", () => {
     assert.equal(server.gracePlayerIds().includes("B"), false);
     assert.equal(server.state.players.find((p) => p.id === "B")?.connected, false);
     // B is past grace — when their turn starts they are auto-missed.
-    await server.handleLockIn("A", "chips");
+    await lockInPastGuard(server, "A", "chips");
     assert.match(
       server.state.picks.find((p) => p.playerId === "B")!.text,
       /Skipped \(away\)/i,

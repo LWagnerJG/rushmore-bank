@@ -209,6 +209,7 @@ export function projectPublicStateShared(
     pickDeadlineAt: state.pickDeadlineAt,
     pickPaused: state.pickPaused,
     pickPauseRemainingMs: state.pickPauseRemainingMs,
+    draftTurnStartedAt: state.draftTurnStartedAt ?? null,
     correctionTargetPickId: state.correctionTargetPickId,
     correctionReason: state.correctionReason,
     correctionPickIndex: state.correctionPickIndex,

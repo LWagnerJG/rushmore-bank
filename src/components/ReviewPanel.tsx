@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 import { RushmoreCard } from "@/components/RushmoreCard";
@@ -8,7 +9,8 @@ import { rosterDensity } from "@/shared/roster-density";
 /**
  * Draft-complete beat + legacy review skim.
  * Normal play: short server hold (`draftCompleteHoldMs`) with “Everyone’s in!”
- * so the last lock-in registers before VOTING_AND_JUDGING. Host can skip.
+ * and a clear callout of the last lock-in so every client sees what just landed
+ * before VOTING_AND_JUDGING. Host can skip.
  */
 export function ReviewPanel({
   state,
@@ -23,6 +25,16 @@ export function ReviewPanel({
   const density = rosterDensity(count);
   const shortBeat = RULES.reviewSeconds <= 0;
 
+  const lastPick = useMemo(() => {
+    if (!state.picks.length) return null;
+    return state.picks.reduce((best, pick) =>
+      pick.turnIndex >= best.turnIndex ? pick : best,
+    );
+  }, [state.picks]);
+  const lastPicker = lastPick
+    ? state.players.find((p) => p.id === lastPick.playerId)
+    : null;
+
   return (
     <div
       className={`roster-board space-y-3 roster-board-${density}${shortBeat ? " draft-all-in" : ""}`}
@@ -30,6 +42,16 @@ export function ReviewPanel({
       {shortBeat ? (
         <div className="draft-all-in-banner" role="status" aria-live="polite">
           <p className="draft-all-in-kicker type-meta">Draft complete</p>
+          {lastPick && lastPicker ? (
+            <div className="draft-last-pick">
+              <p className="draft-last-pick-who type-meta">
+                {lastPicker.name} locked in
+              </p>
+              <p className="draft-last-pick-text type-display">
+                {lastPick.text}
+              </p>
+            </div>
+          ) : null}
           <h2 className="draft-all-in-title type-display">Everyone&apos;s in!</h2>
           <p className="type-meta text-[var(--muted)]">
             {you.isHost ? "Vote + AI judge next…" : "Voting next…"}
@@ -49,6 +71,8 @@ export function ReviewPanel({
         {state.seatOrder.map((pid) => {
           const p = state.players.find((x) => x.id === pid);
           const picks = state.picks.filter((pk) => pk.playerId === pid);
+          const highlightLast =
+            shortBeat && lastPick != null && lastPick.playerId === pid;
           return (
             <RushmoreCard
               key={pid}
@@ -56,6 +80,9 @@ export function ReviewPanel({
               picks={picks}
               compact={density !== "cozy"}
               density={density}
+              highlightTurnIndex={
+                highlightLast ? lastPick.turnIndex : undefined
+              }
             />
           );
         })}

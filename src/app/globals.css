@@ -1592,6 +1592,63 @@ html.party-on .brand-shimmer {
   gap: var(--space-3);
 }
 
+/* GAME_RESULTS — full-viewport finale (chrome hidden; safe-area respected) */
+.endgame-shell {
+  /* Bleed to the physical edges; padding lives on the finale panel */
+  padding-inline: 0;
+}
+.endgame-shell-safe {
+  flex: 0 0 auto;
+  height: calc(
+    env(safe-area-inset-top, 0px) + var(--safe-top-solid-extra) +
+      var(--safe-top-fade)
+  );
+  background: linear-gradient(
+    180deg,
+    var(--safe-top-cream) 0%,
+    var(--safe-top-cream) 70%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.endgame-finale {
+  flex: 1 1 auto;
+  min-height: 100%;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding-inline: var(--page-pad-x);
+  padding-top: var(--space-2);
+  /* Compact vertical rhythm so 2–6 players fit common iPhones without scroll */
+  animation: endgame-finale-rise var(--motion-enter) ease-out both;
+}
+.endgame-finale-brand {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+}
+.endgame-finale-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.85rem, 7vw, 2.45rem);
+  animation: draft-all-in-pop 420ms ease-out both;
+}
+@keyframes endgame-finale-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .endgame-finale,
+  .endgame-finale-title {
+    animation: none;
+  }
+}
+
 /* Room-scoped all-time high — quiet line; coral badge when broken this game */
 .endgame-ath {
   margin: 0;
@@ -1638,10 +1695,37 @@ html.party-on .brand-shimmer {
   text-transform: uppercase;
   color: var(--muted);
 }
+.draft-last-pick {
+  margin: 0.45rem 0 0.35rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.95rem;
+  background: color-mix(in srgb, var(--mint) 34%, #fff);
+  border: 1.5px solid color-mix(in srgb, var(--mint) 55%, transparent);
+  animation: draft-all-in-pop 420ms ease-out both;
+}
+.draft-last-pick-who {
+  margin: 0;
+  font-weight: 800;
+  color: var(--muted);
+}
+.draft-last-pick-text {
+  margin: 0.15rem 0 0;
+  font-size: clamp(1.35rem, 5.5vw, 1.85rem);
+  line-height: 1.15;
+  color: var(--text);
+  word-break: break-word;
+}
 .draft-all-in-title {
   margin: 0.15rem 0 0.25rem;
   color: var(--text);
   animation: draft-all-in-pop 420ms ease-out both;
+}
+.rushmore-card-fresh {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mint) 70%, var(--text));
+}
+.rushmore-list-item-fresh .rushmore-list-text {
+  color: var(--coral-ink);
+  font-weight: 800;
 }
 @keyframes draft-all-in-pop {
   from {
@@ -4046,6 +4130,40 @@ html.party-on .player-row {
   font-variant-numeric: tabular-nums;
 }
 
+/* Full-screen finale standings — clear 1st/2nd/3rd, compact for small groups */
+.results-reveal-finale {
+  gap: 0.2rem;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.results-reveal-finale .results-reveal-rank {
+  flex-basis: 2.35rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.results-reveal-finale .results-reveal-row {
+  min-height: calc(var(--tap-min) - 4px);
+  padding-block: 0.4rem;
+}
+.results-reveal-finale .results-reveal-row-place-1 {
+  background: color-mix(in srgb, var(--mint) 28%, transparent);
+}
+.results-reveal-finale .results-reveal-row-place-1 .results-reveal-rank {
+  color: var(--text);
+  font-size: 1.05em;
+}
+.results-reveal-finale .results-reveal-row-place-2 {
+  background: color-mix(in srgb, var(--yellow) 22%, transparent);
+}
+.results-reveal-finale .results-reveal-row-place-3 {
+  background: color-mix(in srgb, var(--coral) 12%, transparent);
+}
+.results-reveal-finale .results-reveal-row-place-1 .results-reveal-total,
+.results-reveal-finale .results-reveal-row-place-2 .results-reveal-total,
+.results-reveal-finale .results-reveal-row-place-3 .results-reveal-total {
+  font-size: 1.05em;
+}
+
 .results-reveal-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -4635,6 +4753,17 @@ html.party-on .draft-pick-submit {
   background: rgba(35, 72, 62, 0.1);
   border: none !important;
   color: var(--text);
+}
+/* Brief post-turn-change guard: stash still works, Lock in looks dimmed */
+.draft-pick-submit.draft-pick-submit-guard {
+  background: rgba(35, 72, 62, 0.08);
+  color: var(--muted);
+  opacity: 0.72;
+  transition: opacity var(--motion-fast) ease, background var(--motion-fast) ease;
+}
+.draft-pick-submit.draft-pick-submit-guard::before {
+  content: none;
+  animation: none;
 }
 
 .draft-stash {

@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import { createTestServer } from "../../../test/party-server-harness";
+import { lockInPastGuard } from "../../../test/draft-lock";
 
 const START = 1_800_000_000_000;
 
@@ -55,8 +56,8 @@ describe("draft pause × leave force-miss", () => {
     const { server } = game();
     await server.beginDraft();
     // Fill first pick so we can correct it later from a later cursor.
-    await server.handleLockIn("A", "alpha");
-    await server.handleLockIn("B", "bravo");
+    await lockInPastGuard(server, "A", "alpha");
+    await lockInPastGuard(server, "B", "bravo");
     // Host corrects A's pick while B is next — enter CORRECTION on turn 0.
     await server.handleCorrect("A", 0, "invalid");
     assert.equal(server.state.phase, "CORRECTION");

@@ -75,6 +75,8 @@ describe("error toast overlay", () => {
     ).toBe(true);
     expect(isAlwaysQuietRaceError("Not your turn")).toBe(false);
     expect(isAlwaysQuietRaceError("Wrong phase")).toBe(false);
+    expect(isBenignRaceError("Turn just started")).toBe(true);
+    expect(isAlwaysQuietRaceError("Turn just started")).toBe(true);
     expect(hook).toMatch(/isAlwaysQuietRaceError/);
   });
 });

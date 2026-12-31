@@ -54,6 +54,14 @@ export function revealOrderIndices(count: number): number[] {
   return Array.from({ length: count }, (_, i) => count - 1 - i);
 }
 
+/** Compact ordinal for finale standings (1st / 2nd / 3rd / 4…). */
+export function standingRankLabel(rank: number): string {
+  if (rank === 1) return "1st";
+  if (rank === 2) return "2nd";
+  if (rank === 3) return "3rd";
+  return String(rank);
+}
+
 /**
  * Stable high→low standings with competition ranks.
  * Ties share a rank; the next rank skips (1,2,2,4).
