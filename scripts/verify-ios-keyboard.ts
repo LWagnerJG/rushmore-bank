@@ -580,6 +580,16 @@ function draftTable(bots: SmokeClient[]) {
     await sleep(300);
     return lukeUp();
   }
+  /** Wait until the server stash/entry guard expires so Lock in / Enter can commit. */
+  async function waitLockOpen() {
+    if (!lukeUp()) return false;
+    const started = watcher.state?.draftTurnStartedAt;
+    if (typeof started === "number") {
+      const waitMs = started + RULES.draftTurnEntryGuardMs - Date.now();
+      if (waitMs > 0) await sleep(waitMs + 50);
+    }
+    return lukeUp();
+  }
   const lukeLanded = (count: number) => async () => {
     try {
       await watcher.wait(() => lukePicks() > count, 2500, "Luke pick");
@@ -588,7 +598,16 @@ function draftTable(bots: SmokeClient[]) {
       return false;
     }
   };
-  return { watcher, lukeId, lukePicks, lukeUp, botPick, advanceToLuke, lukeLanded };
+  return {
+    watcher,
+    lukeId,
+    lukePicks,
+    lukeUp,
+    botPick,
+    advanceToLuke,
+    waitLockOpen,
+    lukeLanded,
+  };
 }
 
 async function draftScenario(browser: Browser, p: Profile, dir: string) {
@@ -643,11 +662,16 @@ async function draftScenario(browser: Browser, p: Profile, dir: string) {
     check("phase panel never remounted or re-animated", panelSame && settled, `same node ${panelSame}, settled ${settled}`);
     await shot(page, dir, "draft-3-typed", true);
 
-    if (!table.lukeUp()) {
+    if (!(await table.waitLockOpen())) {
       check("turn reached Luke", false, `phase ${table.watcher.state?.phase}`);
       return;
     }
-    check("submit reads “Lock in” on Luke's turn", end.submitText === "Lock in", q(end.submitText));
+    const lockLabel = await sample(page, DRAFT_PICK);
+    check(
+      "submit reads “Lock in” on Luke's turn",
+      lockLabel.submitText === "Lock in",
+      q(lockLabel.submitText),
+    );
     await tapSubmit(page, DRAFT_PICK, "Lock in", table.lukeLanded(table.lukePicks()), { keepsFocus: true });
 
     // Stash it on someone else's turn; Enter/Go on Luke's next turn.
@@ -657,6 +681,8 @@ async function draftScenario(browser: Browser, p: Profile, dir: string) {
       if (table.watcher.state?.phase !== "DRAFT") break;
       if (table.lukeUp()) {
         if (entered) break;
+        // Enter during the guard stashes (and clears) instead of locking in.
+        if (!(await table.waitLockOpen())) break;
         const count = table.lukePicks();
         await page.locator(DRAFT_PICK.input).fill("");
         await page.keyboard.type("Big Ben");
@@ -665,7 +691,8 @@ async function draftScenario(browser: Browser, p: Profile, dir: string) {
         const after = await sample(page, DRAFT_PICK);
         check("Enter / Go submits the pick", ok, `value after ${q(after.value)}`);
         check("field keeps focus after Enter / Go", after.focused && after.kbOpen, after.active);
-        entered = true;
+        // Only mark done on success so a guard race can retry / still stash.
+        if (ok) entered = true;
       } else if (!stashed) {
         await page.locator(DRAFT_PICK.input).fill("");
         await page.keyboard.type("Marmalade");
@@ -703,7 +730,7 @@ async function draftScenario(browser: Browser, p: Profile, dir: string) {
     if (await page.locator(".stash-chip", { hasText: "Marmalade" }).count()) {
       await page.tap(DRAFT_PICK.input);
       await waitKeyboard(page, true);
-      if (await table.advanceToLuke()) {
+      if ((await table.advanceToLuke()) && (await table.waitLockOpen())) {
         const count = table.lukePicks();
         const chip = page.locator(".stash-chip", { hasText: "Marmalade" });
         const box = (await chip.boundingBox())!;
