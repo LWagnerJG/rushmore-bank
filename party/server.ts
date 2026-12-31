@@ -2193,7 +2193,9 @@ export class QuarryServer extends Server<Env> {
     // Server-authoritative stash/entry guard — reject early lock_in so a
     // client that flipped to “my turn” mid-tap cannot commit by accident.
     // Private stash never reaches the server; the client parks the text.
+    // Bots skip the guard (fastBots fires in ~20–120ms; no stash UI).
     if (
+      !isBotId(id) &&
       this.state.draftTurnStartedAt != null &&
       Date.now() - this.state.draftTurnStartedAt < RULES.draftTurnEntryGuardMs
     ) {

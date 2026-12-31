@@ -24,6 +24,7 @@ import path from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { webkit, type Browser, type Page } from "playwright";
 import { SmokeClient, sleep } from "./smoke-lib";
+import { RULES } from "../src/shared/rules";
 
 const BASE = (process.env.BASE_URL || "http://127.0.0.1:3100").replace(/\/$/, "");
 const PARTY = process.env.PARTY_HOST || "127.0.0.1:8787";
@@ -559,6 +560,14 @@ function draftTable(bots: SmokeClient[]) {
     const bot = bots.find((b) => b.youId === watcher.draftTurnId());
     if (!bot || watcher.state?.phase !== "DRAFT") return false;
     const before = watcher.state.picks.length;
+    // Wait out the server stash/entry guard — instant lock_in is rejected as
+    // “Turn just started” so a late Stash tap cannot race into an entry.
+    const started = watcher.state.draftTurnStartedAt;
+    if (typeof started === "number") {
+      const openAt = started + RULES.draftTurnEntryGuardMs;
+      const waitMs = openAt - Date.now();
+      if (waitMs > 0) await sleep(waitMs + 50);
+    }
     bot.send({ type: "lock_in", text: `${bot.name} ${tag} ${Math.random().toString(36).slice(2, 6)}` });
     await watcher.wait(() => (watcher.state?.picks.length ?? 0) > before, 5000, "bot pick");
     await sleep(250);

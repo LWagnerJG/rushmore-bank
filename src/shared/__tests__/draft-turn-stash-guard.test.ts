@@ -92,6 +92,38 @@ describe("draft turn stash/entry guard", () => {
     );
   });
 
+  it("lets bots lock in during the guard (no stash UI / fastBots)", async () => {
+    const { server } = twoSeatDraft();
+    server.state.players = [
+      {
+        id: "bot-ana",
+        name: "Ana",
+        seat: 0,
+        connected: true,
+        isHost: true,
+        role: "player",
+        stones: 20,
+        joinedAt: START,
+      },
+      {
+        id: "B",
+        name: "B",
+        seat: 1,
+        connected: true,
+        isHost: false,
+        role: "player",
+        stones: 20,
+        joinedAt: START,
+      },
+    ];
+    server.state.seatOrder = ["bot-ana", "B"];
+    await server.beginDraft();
+    expect(server.state.draftTurnStartedAt).toBe(START);
+    await server.handleLockIn("bot-ana", "chips");
+    expect(server.state.picks).toHaveLength(1);
+    expect(server.state.draftCursor).toBe(1);
+  });
+
   it("restamps on each advance and clears on REVIEW", async () => {
     const { server } = twoSeatDraft();
     await server.beginDraft();

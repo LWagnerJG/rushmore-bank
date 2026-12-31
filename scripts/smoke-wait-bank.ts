@@ -2,7 +2,8 @@
  * Local regression: waiting Bank rejected + current Bank advances seat.
  * Requires wrangler on 8787 (or PARTY_HOST).
  */
-import { randomRoomCode, resolvePartyHost, SmokeClient } from "./smoke-lib";
+import { RULES } from "../src/shared/rules";
+import { randomRoomCode, resolvePartyHost, sleep, SmokeClient } from "./smoke-lib";
 
 const HOST = resolvePartyHost();
 const CODE = (process.env.ROOM || randomRoomCode("WB")).toUpperCase();
@@ -43,6 +44,11 @@ async function main() {
     if (a.state!.phase !== "DRAFT") break;
     const turnId = a.draftTurnId();
     const actor = [a, b, c].find((x) => x.youId === turnId)!;
+    const started = a.state?.draftTurnStartedAt;
+    if (typeof started === "number") {
+      const waitMs = started + RULES.draftTurnEntryGuardMs - Date.now();
+      if (waitMs > 0) await sleep(waitMs + 50);
+    }
     const before = a.state!.draftCursor;
     actor.send({ type: "lock_in", text: `Item-${i}-${actor.name}` });
     await a.wait(

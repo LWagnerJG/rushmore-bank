@@ -4,6 +4,7 @@
  * Host: PARTY_HOST / NEXT_PUBLIC_PARTYKIT_HOST (default: prod worker)
  * Usage: npx tsx scripts/smoke-three.ts
  */
+import { RULES } from "../src/shared/rules";
 import {
   playHumanTurn,
   randomRoomCode,
@@ -51,6 +52,12 @@ async function main() {
     const turnId = luke.draftTurnId();
     const actor = all.find((c) => c.youId === turnId);
     if (!actor) throw new Error(`no actor for ${turnId}`);
+    // Wait out the server stash/entry guard so instant lock_in isn't rejected.
+    const started = luke.state?.draftTurnStartedAt;
+    if (typeof started === "number") {
+      const waitMs = started + RULES.draftTurnEntryGuardMs - Date.now();
+      if (waitMs > 0) await sleep(waitMs + 50);
+    }
     const pick = `Pick-${actor.name}-${i}`;
     const before = st.picks.length;
     actor.send({ type: "lock_in", text: pick });

@@ -3,6 +3,7 @@
  */
 import PartySocket from "partysocket";
 import { mergePublicState } from "../src/shared/engine/merge-public-state";
+import { RULES } from "../src/shared/rules";
 import type { PublicRoomState } from "../src/shared/types";
 
 export const DEFAULT_PARTY_HOST = "beans-party.beans-lwagner.workers.dev";
@@ -57,6 +58,7 @@ export type PublicState = {
   myBankBeansReady?: boolean;
   bankBeansReadyIds?: string[];
   partyPrompt?: { kind: string; targetPlayerIds: string[] } | null;
+  draftTurnStartedAt?: number | null;
 };
 
 export type ServerMsg = {
@@ -212,6 +214,13 @@ export async function playHumanTurn(client: SmokeClient): Promise<void> {
     case "DRAFT":
     case "CORRECTION": {
       if (client.draftTurnId() !== me) return;
+      // Respect the server stash/entry guard — an instant lock_in right after
+      // the seat flips is rejected as “Turn just started”.
+      const started = s.draftTurnStartedAt;
+      if (typeof started === "number") {
+        const waitMs = started + RULES.draftTurnEntryGuardMs - Date.now();
+        if (waitMs > 0) await sleep(waitMs + 50);
+      }
       const pick = `Smoke-${client.name}-${s.draftCursor}`;
       client.send({ type: "lock_in", text: pick });
       return;
