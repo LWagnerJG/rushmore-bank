@@ -30,14 +30,15 @@ const reviewSrc = readFileSync(
 
 describe("9-player AI judge + host indicator", () => {
   it("scales max output tokens so 9 rosters are not truncated at 320", () => {
-    expect(judgeMaxOutputTokens(2)).toBe(320);
-    expect(judgeMaxOutputTokens(4)).toBeGreaterThanOrEqual(560);
+    // Base 140/roster, floor 320, plus 160 for honorableMentions piggyback.
+    expect(judgeMaxOutputTokens(2)).toBe(480);
+    expect(judgeMaxOutputTokens(4)).toBeGreaterThanOrEqual(720);
     const nine = judgeMaxOutputTokens(9);
-    expect(nine).toBe(140 * 9);
+    expect(nine).toBe(140 * 9 + 160);
     expect(nine).toBeGreaterThan(320);
     expect(nine).toBeLessThanOrEqual(2048);
     expect(judgeMaxOutputTokens(RULES.maxPlayers)).toBe(
-      140 * RULES.maxPlayers,
+      140 * RULES.maxPlayers + 160,
     );
   });
 

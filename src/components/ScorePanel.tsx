@@ -5,6 +5,7 @@ import { RULES } from "@/shared/rules";
 import { rosterDensity } from "@/shared/roster-density";
 import { RushmoreCard } from "@/components/RushmoreCard";
 import { WaitingRoster } from "@/components/WaitingRoster";
+import { HonorableMentions } from "@/components/HonorableMentions";
 
 function EarnedBadge({ earned }: { earned: number }) {
   return (
@@ -71,6 +72,8 @@ export function ScorePanel({
             );
           })}
         </div>
+
+        <HonorableMentions items={state.honorableMentions ?? []} />
 
         {you.isHost ? (
           <button

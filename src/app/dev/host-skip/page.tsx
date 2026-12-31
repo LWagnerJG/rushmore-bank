@@ -90,6 +90,7 @@ function baseState(): PublicRoomState {
     ],
     takenNormalized: ["pepperoni"],
     draftOptionsStatus: "idle",
+  honorableMentions: [],
     pickDeadlineAt: Date.now() + 45000,
     pickPaused: false,
     pickPauseRemainingMs: null,

@@ -251,6 +251,11 @@ export interface RoomState {
   draftOptionsStatus: "idle" | "pending" | "ready" | "unavailable";
   /** PRIVATE — legacy suggestion fetch id */
   draftOptionsJobId: string | null;
+  /**
+   * PRIVATE — AI force-ranked top answers for this topic (from the judge call).
+   * Never broadcast raw; public projection filters + reveals only after voting.
+   */
+  honorableMentionsRanked: string[];
   pickDeadlineAt: number | null;
   pickPaused: boolean;
   pickPauseRemainingMs: number | null;
@@ -358,6 +363,11 @@ export interface PublicRoomState {
   picks: DraftPick[];
   takenNormalized: string[];
   draftOptionsStatus: "idle" | "pending" | "ready" | "unavailable";
+  /**
+   * Strong answers nobody drafted — force-ranked best-first.
+   * Empty until voting ends (never leaked during draft/vote).
+   */
+  honorableMentions: string[];
   pickDeadlineAt: number | null;
   pickPaused: boolean;
   pickPauseRemainingMs: number | null;
@@ -622,6 +632,7 @@ export function emptyRoomState(code: string): RoomState {
     draftOptions: [],
     draftOptionsStatus: "idle",
     draftOptionsJobId: null,
+    honorableMentionsRanked: [],
     pickDeadlineAt: null,
     pickPaused: false,
     pickPauseRemainingMs: null,
