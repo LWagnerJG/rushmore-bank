@@ -59,6 +59,12 @@ export const RULES = {
    * Long enough to register the final pick; short enough not to stall the party.
    */
   draftCompleteHoldMs: 1300,
+  /**
+   * After a draft seat becomes current, lock_in is rejected / treated as stash
+   * for this window so a late “Stash it” tap cannot race into an accidental entry.
+   * Bots wait ≥2.2s so they are unaffected. Synced via `draftTurnStartedAt`.
+   */
+  draftTurnEntryGuardMs: 900,
 
   /** Voting / AI */
   /** Vote window — ends at deadline or when everyone has voted. */

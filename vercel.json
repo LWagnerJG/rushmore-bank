@@ -1,4 +1,5 @@
 {
+  "buildCommand": "bash scripts/vercel-build.sh",
   "redirects": [
     {
       "source": "/((?!api/(?:version|judge)/?$).*)",

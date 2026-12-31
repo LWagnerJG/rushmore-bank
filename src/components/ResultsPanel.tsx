@@ -6,6 +6,7 @@ import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 import { ResultsRevealList } from "@/components/ResultsRevealList";
 import { hasRevealCompleted, resultsRevealKey } from "@/lib/results-reveal";
+import { BrandMark } from "@/components/BrandMark";
 
 export function ResultsPanel({
   state,
@@ -55,14 +56,165 @@ export function ResultsPanel({
     setRevealDone(hasRevealCompleted(revealKey));
   }, [revealKey]);
 
+  const athBlock =
+    revealDone && final && state.allTimeHigh ? (
+      <p
+        className={`endgame-ath type-meta text-center${state.newAllTimeHigh ? " endgame-ath-new" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
+        {state.newAllTimeHigh ? (
+          <>
+            <span className="endgame-ath-badge">New all-time high!</span>
+            <span className="endgame-ath-line">
+              {state.allTimeHigh.score} by {state.allTimeHigh.name}
+            </span>
+          </>
+        ) : (
+          <>
+            All-time high:{" "}
+            <span className="endgame-ath-score tabular-nums">
+              {state.allTimeHigh.score}
+            </span>{" "}
+            by {state.allTimeHigh.name}
+          </>
+        )}
+      </p>
+    ) : null;
+
+  const partyBlock =
+    revealDone && promptOpen && prompt?.kind === "lowest_drink" ? (
+      <div className="party-sip party-sip-quiet stack-sm">
+        <p className="party-sip-kicker type-meta">Party Mode</p>
+        <p className="type-body font-bold">Lowest beans · take a drink</p>
+        <p className="type-meta text-[var(--muted)]">
+          {lowestNames}
+          {prompt.targetPlayerIds.length > 1 ? " (tie)" : ""} — finish a drink,
+          then continue. Pass anytime is ok.
+        </p>
+        {canResolveParty && (
+          <div className="stack-row">
+            <button
+              type="button"
+              className="btn-primary flex-1"
+              onClick={() => send({ type: "party_resolve", choice: "done" })}
+            >
+              I finished my drink
+            </button>
+            <button
+              type="button"
+              className="btn-secondary flex-1"
+              onClick={() => send({ type: "party_resolve", choice: "pass" })}
+            >
+              Pass
+            </button>
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  const roundActions =
+    revealDone && you.isHost && !final ? (
+      <>
+        <div className="phase-sticky-cta">
+          <button
+            type="button"
+            className="btn-primary w-full"
+            disabled={drinkBlocked}
+            onClick={() => send({ type: "next_topic" })}
+          >
+            {drinkBlocked
+              ? "Waiting on drink…"
+              : isFinalRoundResults
+                ? "See final standings"
+                : state.topicRound === state.configuredTopicRounds - 1
+                  ? "Start final round"
+                  : "Next topic"}
+          </button>
+        </div>
+        {!isFinalRoundResults && (
+          <button
+            type="button"
+            className="btn-secondary dock-trailing w-full"
+            onClick={() => send({ type: "end_game" })}
+          >
+            End game
+          </button>
+        )}
+      </>
+    ) : null;
+
+  const finaleActions =
+    revealDone && final && you.role === "player" ? (
+      <>
+        <div className="phase-sticky-cta">
+          <p
+            className="endgame-ready-count type-meta text-center tabular-nums text-[var(--muted)]"
+            aria-live="polite"
+          >
+            {state.rematchReadyCast}/{state.rematchReadyNeeded} ready
+          </p>
+          <button
+            type="button"
+            className={`btn-primary endgame-rematch-btn w-full${state.myRematchReady ? " btn-done" : ""}`}
+            disabled={state.myRematchReady}
+            onClick={() => send({ type: "play_again" })}
+          >
+            {state.myRematchReady ? (
+              <>
+                Ready<span aria-hidden="true"> ✓</span>
+              </>
+            ) : (
+              "Rematch"
+            )}
+          </button>
+        </div>
+        <Link
+          href="/"
+          className="endgame-home dock-trailing type-meta text-center"
+        >
+          Home
+        </Link>
+      </>
+    ) : null;
+
+  const spectatorHome =
+    revealDone && final && you.role !== "player" ? (
+      <Link href="/" className="endgame-home type-meta text-center">
+        Home
+      </Link>
+    ) : null;
+
+  if (final) {
+    return (
+      <div className="stack endgame-panel endgame-finale">
+        <header className="endgame-finale-brand">
+          <BrandMark chrome shimmer={false} />
+        </header>
+        <h2 className="endgame-finale-title type-display">Final standings</h2>
+        <ResultsRevealList
+          ranked={ranked}
+          youId={you.id}
+          currencyName={RULES.currencyName}
+          revealKey={revealKey}
+          showWinnerSweep
+          finale
+          onRevealDone={() => setRevealDone(true)}
+        />
+        {athBlock}
+        {partyBlock}
+        {finaleActions}
+        {spectatorHome}
+      </div>
+    );
+  }
+
   return (
     <div className="stack endgame-panel">
       <h2 className="type-display">
-        {final
-          ? "Final standings"
-          : isFinalRoundResults
-            ? "Final round results"
-            : `Round ${state.topicRound}/${state.configuredTopicRounds}`}
+        {isFinalRoundResults
+          ? "Final round results"
+          : `Round ${state.topicRound}/${state.configuredTopicRounds}`}
       </h2>
 
       <ResultsRevealList
@@ -70,140 +222,13 @@ export function ResultsPanel({
         youId={you.id}
         currencyName={RULES.currencyName}
         revealKey={revealKey}
-        showWinnerSweep={final}
+        showWinnerSweep={false}
         onRevealDone={() => setRevealDone(true)}
       />
 
-      {revealDone && final && state.allTimeHigh ? (
-        <p
-          className={`endgame-ath type-meta text-center${state.newAllTimeHigh ? " endgame-ath-new" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          {state.newAllTimeHigh ? (
-            <>
-              <span className="endgame-ath-badge">New all-time high!</span>
-              <span className="endgame-ath-line">
-                {state.allTimeHigh.score} by {state.allTimeHigh.name}
-              </span>
-            </>
-          ) : (
-            <>
-              All-time high:{" "}
-              <span className="endgame-ath-score tabular-nums">
-                {state.allTimeHigh.score}
-              </span>{" "}
-              by {state.allTimeHigh.name}
-            </>
-          )}
-        </p>
-      ) : null}
-
-      {revealDone && promptOpen && prompt?.kind === "lowest_drink" && (
-        <div className="party-sip party-sip-quiet stack-sm">
-          <p className="party-sip-kicker type-meta">Party Mode</p>
-          <p className="type-body font-bold">
-            Lowest beans · take a drink
-          </p>
-          <p className="type-meta text-[var(--muted)]">
-            {lowestNames}
-            {prompt.targetPlayerIds.length > 1 ? " (tie)" : ""} — finish a
-            drink, then continue. Pass anytime is ok.
-          </p>
-          {canResolveParty && (
-            <div className="stack-row">
-              <button
-                type="button"
-                className="btn-primary flex-1"
-                onClick={() =>
-                  send({ type: "party_resolve", choice: "done" })
-                }
-              >
-                I finished my drink
-              </button>
-              <button
-                type="button"
-                className="btn-secondary flex-1"
-                onClick={() =>
-                  send({ type: "party_resolve", choice: "pass" })
-                }
-              >
-                Pass
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Docks stay direct children of the panel so they can stick over the list. */}
-      {revealDone && you.isHost && !final && (
-        <>
-          <div className="phase-sticky-cta">
-            <button
-              type="button"
-              className="btn-primary w-full"
-              disabled={drinkBlocked}
-              onClick={() => send({ type: "next_topic" })}
-            >
-              {drinkBlocked
-                ? "Waiting on drink…"
-                : isFinalRoundResults
-                  ? "See final standings"
-                  : state.topicRound === state.configuredTopicRounds - 1
-                    ? "Start final round"
-                    : "Next topic"}
-            </button>
-          </div>
-          {!isFinalRoundResults && (
-            <button
-              type="button"
-              className="btn-secondary dock-trailing w-full"
-              onClick={() => send({ type: "end_game" })}
-            >
-              End game
-            </button>
-          )}
-        </>
-      )}
-
-      {revealDone && final && you.role === "player" && (
-        <>
-          <div className="phase-sticky-cta">
-            <p
-              className="endgame-ready-count type-meta text-center tabular-nums text-[var(--muted)]"
-              aria-live="polite"
-            >
-              {state.rematchReadyCast}/{state.rematchReadyNeeded} ready
-            </p>
-            <button
-              type="button"
-              className={`btn-primary endgame-rematch-btn w-full${state.myRematchReady ? " btn-done" : ""}`}
-              disabled={state.myRematchReady}
-              onClick={() => send({ type: "play_again" })}
-            >
-              {state.myRematchReady ? (
-                <>
-                  Ready<span aria-hidden="true"> ✓</span>
-                </>
-              ) : (
-                "Rematch"
-              )}
-            </button>
-          </div>
-          <Link
-            href="/"
-            className="endgame-home dock-trailing type-meta text-center"
-          >
-            Home
-          </Link>
-        </>
-      )}
-
-      {revealDone && final && you.role !== "player" && (
-        <Link href="/" className="endgame-home type-meta text-center">
-          Home
-        </Link>
-      )}
+      {athBlock}
+      {partyBlock}
+      {roundActions}
     </div>
   );
 }

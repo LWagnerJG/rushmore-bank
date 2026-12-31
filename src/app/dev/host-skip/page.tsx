@@ -93,6 +93,7 @@ function baseState(): PublicRoomState {
     pickDeadlineAt: Date.now() + 45000,
     pickPaused: false,
     pickPauseRemainingMs: null,
+    draftTurnStartedAt: null,
     correctionTargetPickId: null,
     correctionReason: null,
     correctionPickIndex: null,

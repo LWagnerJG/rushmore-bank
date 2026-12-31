@@ -17,6 +17,7 @@ export function RushmoreCard({
   badge,
   compact,
   density = "cozy",
+  highlightTurnIndex,
 }: {
   name: string;
   picks: DraftPick[];
@@ -29,6 +30,8 @@ export function RushmoreCard({
   badge?: ReactNode;
   compact?: boolean;
   density?: "cozy" | "snug" | "dense";
+  /** Draft-complete beat: emphasize the just-locked pick. */
+  highlightTurnIndex?: number;
 }) {
   const sorted = [...picks]
     .sort((a, b) => a.pickIndex - b.pickIndex)
@@ -37,6 +40,9 @@ export function RushmoreCard({
   const whyText = why?.trim() ?? "";
   const hasWhy = whyText.length > 0;
   const votePicked = !!selected;
+  const highlight =
+    highlightTurnIndex != null &&
+    sorted.some((pk) => pk.turnIndex === highlightTurnIndex);
 
   const body = (
     <>
@@ -62,7 +68,17 @@ export function RushmoreCard({
       </div>
       <ol className={`rushmore-list rushmore-list-${dens}`}>
         {sorted.map((pk, i) => (
-          <li key={pk.turnIndex} className="rushmore-list-item">
+          <li
+            key={pk.turnIndex}
+            className={[
+              "rushmore-list-item",
+              highlightTurnIndex === pk.turnIndex
+                ? "rushmore-list-item-fresh"
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
             <span className="rushmore-list-num" aria-hidden="true">
               {i + 1}
             </span>
@@ -113,9 +129,15 @@ export function RushmoreCard({
 
   return (
     <article
-      className={`panel rushmore-card rushmore-card-${dens} ${
-        selected ? "rushmore-card-selected" : ""
-      }`}
+      className={[
+        "panel",
+        "rushmore-card",
+        `rushmore-card-${dens}`,
+        selected ? "rushmore-card-selected" : "",
+        highlight ? "rushmore-card-fresh" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       {body}
     </article>
