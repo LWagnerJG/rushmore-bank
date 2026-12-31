@@ -61,7 +61,7 @@ describe("your-turn moments", () => {
     expect(css).toMatch(/--motion-fast:\s*(1\d\d|2\d\d)ms/);
   });
 
-  it("removes infinite pulse/flash from pick, vote, and roll cues", () => {
+  it("keeps dice tray/hint cues free of infinite flash (waiting CTA pulse is separate)", () => {
     expect(draft).toMatch(/btn-your-turn/);
     expect(draft).toMatch(/cueYourTurn/);
     expect(vote).toMatch(/cueYourTurn/);
@@ -77,6 +77,8 @@ describe("your-turn moments", () => {
     );
     expect(draft).toMatch(/resetYourTurnCue/);
 
+    // Tray / hint chrome stay one-shot — the waiting coral CTA pulse is
+    // `.btn-waiting-pulse` / `.rushmore-card-waiting-pulse` only.
     const armedBlocks = [
       ...(css.match(/\.bean-dice-tray-armed\s*\{[\s\S]*?\n\}/g) ?? []),
     ];

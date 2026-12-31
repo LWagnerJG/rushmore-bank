@@ -50,13 +50,14 @@ export const RULES = {
   hostExtendSeconds: 15,
   /**
    * Legacy review skim length — kept at 0. Draft completion still enters
-   * REVIEW briefly via `draftCompleteHoldMs` so everyone sees “Everyone’s in!”
-   * before VOTING_AND_JUDGING (server-authoritative).
+   * REVIEW briefly via `draftCompleteHoldMs` so every client stays on the
+   * draft board (quiet last-pick beat) before VOTING_AND_JUDGING.
    */
   reviewSeconds: 0,
   /**
-   * Pause after the last draft lock-in / miss before voting + AI judge.
-   * Long enough to register the final pick; short enough not to stall the party.
+   * Quiet pause after the last draft lock-in / miss before voting + AI judge.
+   * Clients keep the filled draft board visible (subtle cell highlight only);
+   * server-authoritative so everyone advances together.
    */
   draftCompleteHoldMs: 1300,
   /**

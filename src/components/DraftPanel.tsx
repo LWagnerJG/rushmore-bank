@@ -206,6 +206,10 @@ export function DraftPanel({
   const canPrimary = showAsLock ? canLock : canStash;
   const submitDimmed = myTurn && entryGuarded;
 
+  // Quiet draft-complete hold: stay on the board (no banner / reveal).
+  const quietHold =
+    state.phase === "REVIEW" && RULES.reviewSeconds <= 0;
+
   const status = draftStatusLine({
     phase: state.phase,
     myTurn,
@@ -217,19 +221,22 @@ export function DraftPanel({
   });
   // Quiet your-turn: no blank status row (live cell is enough) — keeps
   // composer→board at one 12px gap for keyboard-stable upper-half layout.
-  const turnLine =
-    you.role === "player" && selectedTaken
+  const turnLine = quietHold
+    ? null
+    : you.role === "player" && selectedTaken
       ? "Taken — try another."
       : status;
 
   return (
-    <div className="draft-panel">
+    <div className={`draft-panel${quietHold ? " draft-panel-hold" : ""}`}>
       {/*
         Composer first: the pick field sits right under the chrome, above
         where the iOS keyboard lands, so WebKit never pans the page to reveal
         it. Everything that grows (stash chips, Taken, board) renders below.
+        During the quiet draft-complete hold the composer is hidden so the
+        filled board stays fully visible for the server beat.
       */}
-      {you.role === "player" && (
+      {!quietHold && you.role === "player" && (
         <section className="draft-composer" aria-label="Draft pick">
           <div className="draft-composer-row">
             <label className="sr-only" htmlFor="selected-pick">
@@ -261,6 +268,8 @@ export function DraftPanel({
                 showAsLock
                   ? "btn-primary btn-your-turn draft-pick-submit"
                   : "btn-secondary draft-pick-submit",
+                // Others wait on this lock-in — breathe while coral & ready.
+                showAsLock && canLock ? "btn-waiting-pulse" : "",
                 submitDimmed ? "draft-pick-submit-guard" : "",
               ]
                 .filter(Boolean)
@@ -371,7 +380,17 @@ export function DraftPanel({
         youId={youId}
         isHost={you.isHost}
         send={send}
+        highlightLastPick={quietHold}
       />
+      {quietHold && you.isHost ? (
+        <button
+          type="button"
+          className="draft-hold-skip text-sm font-semibold text-[var(--muted)] underline-offset-2 hover:text-[var(--text)] hover:underline"
+          onClick={() => send({ type: "skip_review" })}
+        >
+          Start voting now
+        </button>
+      ) : null}
     </div>
   );
 }

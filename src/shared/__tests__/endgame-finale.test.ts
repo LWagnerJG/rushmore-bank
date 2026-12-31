@@ -181,12 +181,10 @@ describe("full-screen final standings", () => {
   });
 });
 
-describe("draft-complete last-pick callout", () => {
-  it("surfaces the last lock-in on the Everyone’s in! beat", () => {
-    expect(review).toMatch(/draft-last-pick/);
-    expect(review).toMatch(/locked in/);
-    expect(review).toMatch(/highlightTurnIndex/);
-    expect(css).toMatch(/\.draft-last-pick-text/);
-    expect(css).toMatch(/rushmore-list-item-fresh/);
+describe("draft-complete quiet last-pick hold", () => {
+  it("no longer uses the loud Everyone’s in! / last-pick banner", () => {
+    expect(review).not.toMatch(/draft-last-pick/);
+    expect(review).not.toMatch(/Everyone&apos;s in!|Everyone's in!/);
+    expect(css).not.toMatch(/\.draft-last-pick-text/);
   });
 });

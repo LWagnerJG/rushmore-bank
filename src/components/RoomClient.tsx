@@ -27,21 +27,38 @@ import {
   wasRemovedFromRoom,
 } from "@/lib/party";
 import { LobbyPanel } from "@/components/LobbyPanel";
-import { TopicPanel } from "@/components/TopicPanel";
 import { DraftPanel } from "@/components/DraftPanel";
-import { ReviewPanel } from "@/components/ReviewPanel";
-import { VotePanel } from "@/components/VotePanel";
-import { ScorePanel } from "@/components/ScorePanel";
-import { WagerPanel } from "@/components/WagerPanel";
 import { PlayerRail } from "@/components/PlayerRail";
 import { TimerPill } from "@/components/TimerPill";
 import { shouldFireFinalRoundCue } from "@/shared/final-round-cue";
-import { canHostUpdatePartyMode } from "@/shared/rules";
+import {
+  canHostUpdatePartyMode,
+  displayTopicRound,
+  RULES,
+} from "@/shared/rules";
 import { isSoundEnabled } from "@/lib/sound-prefs";
 import { armGestureUnlock } from "@/lib/sfx";
 import { RoomActionsProvider } from "@/lib/room-actions";
 
-/** Late phases + diag stay off the lobby/join critical path. */
+/**
+ * Lobby + Draft stay eager (first minutes of a room). Everything after is
+ * code-split so the join/draft critical path stays lean on phone.
+ */
+const TopicPanel = dynamic(
+  () => import("@/components/TopicPanel").then((m) => m.TopicPanel),
+);
+const ReviewPanel = dynamic(
+  () => import("@/components/ReviewPanel").then((m) => m.ReviewPanel),
+);
+const VotePanel = dynamic(
+  () => import("@/components/VotePanel").then((m) => m.VotePanel),
+);
+const ScorePanel = dynamic(
+  () => import("@/components/ScorePanel").then((m) => m.ScorePanel),
+);
+const WagerPanel = dynamic(
+  () => import("@/components/WagerPanel").then((m) => m.WagerPanel),
+);
 const DicePanel = dynamic(
   () => import("@/components/DicePanel").then((m) => m.DicePanel),
   { ssr: false },
@@ -215,6 +232,9 @@ export function RoomClient({
   }, []);
 
   const drafting = phase === "DRAFT" || phase === "CORRECTION";
+  // Quiet draft-complete hold keeps the draft board (topic hero, no score rail).
+  const draftBoardVisible =
+    drafting || (phase === "REVIEW" && RULES.reviewSeconds <= 0);
   // Phases with a text field: rail packs tight so the field clears the keyboard.
   const inputPhase = drafting || phase === "TOPIC_SELECTION";
   const phaseScrollRef = useRef<HTMLDivElement | null>(null);
@@ -270,7 +290,13 @@ export function RoomClient({
           <DraftPanel state={state} you={you} youId={youId} send={send} />
         );
       case "REVIEW":
-        return <ReviewPanel state={state} you={you} send={send} />;
+        // Short server hold: stay on the draft board (quiet). Legacy skim
+        // (reviewSeconds > 0) still uses ReviewPanel roster cards.
+        return RULES.reviewSeconds <= 0 ? (
+          <DraftPanel state={state} you={you} youId={youId} send={send} />
+        ) : (
+          <ReviewPanel state={state} you={you} send={send} />
+        );
       case "VOTING_AND_JUDGING":
         return <VotePanel state={state} you={you} youId={youId} send={send} />;
       case "SCORE_REVEAL":
@@ -407,10 +433,10 @@ export function RoomClient({
         <div className="room-chrome-safe" aria-hidden="true" />
         <div
           className={
-            // Draft: more air under the topic so the board sits lower (not
+            // Draft board: more air under the topic so the board sits lower (not
             // stretched). Other phases keep the tight chrome pad.
             "room-chrome-body px-[var(--page-pad-x)] pt-0 " +
-            (drafting ? "pb-[var(--space-4)]" : "pb-[var(--space-1)]")
+            (draftBoardVisible ? "pb-[var(--space-4)]" : "pb-[var(--space-1)]")
           }
         >
           {/*
@@ -423,11 +449,38 @@ export function RoomClient({
             </div>
             {/* Transient status rides in the row's empty middle — never in flow. */}
             <div className="room-chrome-status">
-              <RoomNotice
-                notice={state?.notice}
-                hostOnly={Boolean(state?.notice?.startsWith("Admin"))}
-                isHost={you.isHost}
-              />
+              {/* Dice: quiet Round X of N. Yields to a live notice (one middle line). */}
+              {phase === "DICE" &&
+              state &&
+              state.configuredTopicRounds > 0 &&
+              !state.notice ? (
+                <p
+                  className="room-chrome-round"
+                  aria-label={`Round ${displayTopicRound({
+                    phase: state.phase,
+                    topicRound: state.topicRound,
+                  })} of ${state.configuredTopicRounds}`}
+                >
+                  Round{" "}
+                  {displayTopicRound({
+                    phase: state.phase,
+                    topicRound: state.topicRound,
+                  })}{" "}
+                  of {state.configuredTopicRounds}
+                </p>
+              ) : null}
+              {!(
+                phase === "DICE" &&
+                state &&
+                state.configuredTopicRounds > 0 &&
+                !state.notice
+              ) ? (
+                <RoomNotice
+                  notice={state?.notice}
+                  hostOnly={Boolean(state?.notice?.startsWith("Admin"))}
+                  isHost={you.isHost}
+                />
+              ) : null}
             </div>
             <div className="room-chrome-end">
               {drafting && state ? (
@@ -461,7 +514,7 @@ export function RoomClient({
               />
             </div>
           </div>
-          {drafting && state?.selectedTopic ? (
+          {draftBoardVisible && state?.selectedTopic ? (
             <h1 className={topicHeroClass(state.selectedTopic.text)}>
               {state.selectedTopic.text}
             </h1>
@@ -479,6 +532,7 @@ export function RoomClient({
       */}
       {/* Results lists own scores — hide the rail on ROUND_RESULTS + GAME_RESULTS. */}
       {/* Draft board headers are the roster — hide the score rail (all zeros). */}
+      {/* Quiet REVIEW hold keeps the board; hide the rail there too. */}
       {/*
         No standings mid-vote: hidden (not unmounted) during voting so the
         chips' score-land still fires when Score reveal brings them back.
@@ -488,6 +542,7 @@ export function RoomClient({
         phase !== "DICE" &&
         phase !== "DRAFT" &&
         phase !== "CORRECTION" &&
+        !(phase === "REVIEW" && RULES.reviewSeconds <= 0) &&
         phase !== "ROUND_RESULTS" &&
         phase !== "GAME_RESULTS" && (
         <div

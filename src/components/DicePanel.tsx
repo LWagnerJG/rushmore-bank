@@ -724,7 +724,7 @@ export function DicePanel({
               {canResolveParty && (
                 <div className="flex gap-2">
                   <button
-                    className="btn-primary flex-1"
+                    className="btn-primary btn-your-turn btn-waiting-pulse flex-1"
                     onClick={() =>
                       send({ type: "party_resolve", choice: "done" })
                     }

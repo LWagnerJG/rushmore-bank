@@ -305,7 +305,7 @@ export function LobbyPanel({
           <button
             type="button"
             data-diag="lobby-start"
-            className="btn-primary w-full"
+            className={`btn-primary w-full${canStart ? " btn-your-turn btn-waiting-pulse" : ""}`}
             disabled={!canStart}
             onClick={() => send({ type: "start" })}
           >

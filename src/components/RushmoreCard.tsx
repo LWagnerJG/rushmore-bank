@@ -1,11 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import type { DraftPick } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 
 /** Premium Mount Rushmore roster card — cream panel, clear hierarchy, always-on why. */
-export function RushmoreCard({
+export const RushmoreCard = memo(function RushmoreCard({
   name,
   picks,
   why,
@@ -103,6 +103,8 @@ export function RushmoreCard({
           "rushmore-card",
           `rushmore-card-${dens}`,
           "rushmore-card-your-turn",
+          // Others wait on this vote — soft breathe until a card is picked.
+          !selected && !disabled ? "rushmore-card-waiting-pulse" : "",
           "w-full",
           "text-left",
           selected ? "rushmore-card-selected" : "",
@@ -142,4 +144,4 @@ export function RushmoreCard({
       {body}
     </article>
   );
-}
+});

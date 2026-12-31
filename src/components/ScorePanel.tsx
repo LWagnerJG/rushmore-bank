@@ -97,7 +97,7 @@ export function ScorePanel({
         {you.role === "player" ? (
           <button
             type="button"
-            className={`btn-primary w-full${ready ? " btn-done" : ""}`}
+            className={`btn-primary btn-your-turn w-full${ready ? " btn-done" : " btn-waiting-pulse"}`}
             disabled={ready}
             onClick={() => send({ type: "bank_the_beans" })}
           >

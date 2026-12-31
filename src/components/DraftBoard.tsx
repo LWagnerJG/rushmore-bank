@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { ClientMessage, PublicRoomState } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 import { currentUpPlayerId } from "@/shared/engine/up-seat";
@@ -13,37 +20,47 @@ import { FitName } from "@/components/FitName";
 import { HostSkipSheet } from "@/components/HostSkipSheet";
 import { nameWithYouSuffix, railYouLabel } from "@/shared/you-label";
 import { hostSkipReady, presenceCue } from "@/shared/presence";
+import {
+  availableDraftBoardHeightPx,
+  computeDraftBoardFit,
+  draftBoardFitStyle,
+  type DraftBoardFit,
+} from "@/shared/draft-board-fit";
 
 function densityFor(count: number): "fit" | "snug" | "dense" {
-  // 2–5: share the phone width with no sideways scroll.
-  // 6–7: densify; 8+: densest (may still scroll).
+  // Density only tunes chrome; width always shares the phone (no sideways scroll).
   if (count <= 5) return "fit";
   if (count >= 8) return "dense";
   return "snug";
 }
 
-function colWidthPx(count: number, density: "fit" | "snug" | "dense"): number {
-  if (density === "fit") return 0; // equal flexible columns; no forced minWidth
-  if (density === "dense") return Math.max(58, Math.min(80, 500 / count));
-  return Math.max(72, Math.min(96, 540 / count));
+function lastLockedTurnIndex(state: PublicRoomState): number | null {
+  if (!state.picks.length) return null;
+  let best = state.picks[0]!.turnIndex;
+  for (const pick of state.picks) {
+    if (pick.turnIndex > best) best = pick.turnIndex;
+  }
+  return best;
 }
 
-export function DraftBoard({
+export const DraftBoard = memo(function DraftBoard({
   state,
   youId,
   isHost,
   send,
+  /** Quiet draft-complete hold: soft mark on the just-filled cell. */
+  highlightLastPick = false,
 }: {
   state: PublicRoomState;
   youId: string;
   isHost: boolean;
   send: (m: ClientMessage) => void;
+  highlightLastPick?: boolean;
 }) {
   // One unique column per seat, rotated by starterOffset so the round's first
   // drafter is leftmost. Never derive from draftOrder prefix (duplicates seats).
   const seats = draftBoardSeats(state.seatOrder.length, state.starterOffset);
   const density = densityFor(seats.length);
-  const colW = colWidthPx(seats.length, density);
   const correcting = state.phase === "CORRECTION";
   const redoTurn = correcting
     ? Number(state.correctionTargetPickId)
@@ -63,6 +80,20 @@ export function DraftBoard({
     isHost &&
     (state.phase === "DRAFT" || state.phase === "CORRECTION") &&
     upId != null;
+
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState<DraftBoardFit>(() =>
+    computeDraftBoardFit({
+      availableHeight: 0,
+      seatCount: seats.length,
+      picksPerPlayer: RULES.picksPerPlayer,
+    }),
+  );
+
+  const freshTurn =
+    highlightLastPick && state.phase === "REVIEW"
+      ? lastLockedTurnIndex(state)
+      : null;
 
   useEffect(() => {
     setSkipTarget(null);
@@ -92,13 +123,63 @@ export function DraftBoard({
     return () => window.removeEventListener("focus", sync);
   }, []);
 
-  // Reset scroll to the start whenever a new draft round begins (starterOffset
-  // rotates columns). No jump-to-column on cursor changes.
-  useEffect(() => {
-    if (density === "fit") return;
-    const scroller = document.querySelector(".draft-board-scroll");
-    if (scroller) scroller.scrollLeft = 0;
-  }, [state.starterOffset, state.topicRound, density]);
+  // Fit every column + pick row into the visible viewport (keyboard-aware).
+  // Coalesce to one rAF so visualViewport scroll/resize does not thrash layout.
+  useLayoutEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    let raf = 0;
+
+    const measure = () => {
+      const top = el.getBoundingClientRect().top;
+      const available = availableDraftBoardHeightPx({
+        boardTop: top,
+        innerHeight: window.innerHeight,
+        visualViewportHeight: window.visualViewport?.height,
+        visualViewportOffsetTop: window.visualViewport?.offsetTop,
+      });
+      const next = computeDraftBoardFit({
+        availableHeight: available,
+        seatCount: seats.length,
+        picksPerPlayer: RULES.picksPerPlayer,
+      });
+      setFit((prev) =>
+        prev.cellH === next.cellH &&
+        prev.cellFs === next.cellFs &&
+        prev.gapX === next.gapX &&
+        prev.gapY === next.gapY &&
+        prev.thH === next.thH &&
+        prev.cellPadX === next.cellPadX &&
+        prev.cellPadY === next.cellPadY &&
+        prev.thFs === next.thFs &&
+        prev.thPadY === next.thPadY
+          ? prev
+          : next,
+      );
+    };
+
+    const schedule = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        measure();
+      });
+    };
+
+    measure();
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    window.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
+      window.visualViewport?.removeEventListener("scroll", schedule);
+    };
+  }, [seats.length, state.phase, state.starterOffset]);
 
   function requestRedo(turn: number, reason: "duplicate" | "invalid") {
     const pick = state.picks.find((p) => p.turnIndex === turn);
@@ -114,8 +195,10 @@ export function DraftBoard({
     send({ type: "host_correct", turnIndex: turn, reason });
   }
 
+  const fitVars = draftBoardFitStyle(fit);
+
   return (
-    <div className="draft-board">
+    <div className="draft-board" style={fitVars as CSSProperties}>
       {canShowRedo && focusTurn != null && (
         <div className="draft-redo-bar" role="region" aria-label="Redo pick">
           <p className="text-sm font-extrabold">
@@ -154,6 +237,7 @@ export function DraftBoard({
       )}
 
       <div
+        ref={boardRef}
         className={`draft-board-scroll draft-board-scroll-${density}`}
         tabIndex={0}
         role="region"
@@ -162,15 +246,11 @@ export function DraftBoard({
       >
         <table
           className={`draft-board-table draft-board-density-${density}`}
-          style={
-            density === "fit"
-              ? {
-                  // Match CSS gutter cancel so inline width doesn't pin to 100%
-                  width: "calc(100% + 2 * var(--space-2))",
-                  minWidth: 0,
-                }
-              : { minWidth: Math.max(260, seats.length * colW) }
-          }
+          style={{
+            // Always share the phone width — never force horizontal scroll.
+            width: "calc(100% + 2 * var(--space-2))",
+            minWidth: 0,
+          }}
         >
           <caption className="sr-only">
             Exactly four picks per player. Snake order. Your column is marked
@@ -278,6 +358,7 @@ export function DraftBoard({
                   const hostFocused = turn >= 0 && focusTurn === turn;
                   const dimForRedo =
                     correcting && !isRedoTarget && !current;
+                  const isFresh = freshTurn != null && turn === freshTurn;
                   return (
                     <td
                       key={`${pass}-${seat}`}
@@ -294,6 +375,7 @@ export function DraftBoard({
                             : pick
                               ? "draft-board-cell-filled"
                               : "draft-board-cell-empty",
+                        isFresh ? "draft-board-cell-fresh" : "",
                         dimForRedo ? "opacity-40" : "",
                       ]
                         .filter(Boolean)
@@ -387,4 +469,4 @@ export function DraftBoard({
       />
     </div>
   );
-}
+});

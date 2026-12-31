@@ -6,18 +6,44 @@ const read = (rel: string) =>
   readFileSync(resolve(__dirname, "../..", rel), "utf8");
 
 describe("perf code splitting", () => {
-  it("lazy-loads dice/results/diag off RoomClient critical path", () => {
+  it("lazy-loads post-draft phases off RoomClient critical path", () => {
     const room = read("components/RoomClient.tsx");
     expect(room).toMatch(/next\/dynamic/);
     expect(room).toMatch(/components\/DicePanel/);
     expect(room).toMatch(/components\/ResultsPanel/);
     expect(room).toMatch(/components\/DiagPanel/);
+    expect(room).toMatch(/components\/TopicPanel/);
+    expect(room).toMatch(/components\/VotePanel/);
+    expect(room).toMatch(/components\/ScorePanel/);
+    expect(room).toMatch(/components\/WagerPanel/);
+    expect(room).toMatch(/components\/ReviewPanel/);
     expect(room).not.toMatch(
       /import \{ DicePanel \} from ["']@\/components\/DicePanel["']/,
     );
     expect(room).not.toMatch(
       /import \{ ResultsPanel \} from ["']@\/components\/ResultsPanel["']/,
     );
+    expect(room).not.toMatch(
+      /import \{ VotePanel \} from ["']@\/components\/VotePanel["']/,
+    );
+    expect(room).not.toMatch(
+      /import \{ TopicPanel \} from ["']@\/components\/TopicPanel["']/,
+    );
+    // Lobby + Draft stay eager for the join/draft critical path.
+    expect(room).toMatch(
+      /import \{ LobbyPanel \} from ["']@\/components\/LobbyPanel["']/,
+    );
+    expect(room).toMatch(
+      /import \{ DraftPanel \} from ["']@\/components\/DraftPanel["']/,
+    );
+  });
+
+  it("memoizes hot draft/vote surfaces and coalesces board fit to rAF", () => {
+    const board = read("components/DraftBoard.tsx");
+    const card = read("components/RushmoreCard.tsx");
+    expect(board).toMatch(/memo\(function DraftBoard/);
+    expect(board).toMatch(/requestAnimationFrame/);
+    expect(card).toMatch(/memo\(function RushmoreCard/);
   });
 
   it("lazy-loads qrcode via InviteQr from lobby + settings", () => {
