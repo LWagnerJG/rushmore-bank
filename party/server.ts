@@ -32,6 +32,8 @@ import {
   type TopicScope,
   type TopicVibe,
 } from "../src/shared/topics";
+import { sanitizeScopeBoundary } from "../src/shared/scope-boundary";
+import { cleanHonorableMentions } from "../src/shared/honorable-mentions";
 import {
   animSeedFrom,
   applyDiceRoll,
@@ -129,6 +131,12 @@ function migrateState(raw: RoomState): RoomState {
     draftOptions: raw.draftOptions ?? [],
     draftOptionsStatus: raw.draftOptionsStatus ?? "idle",
     draftOptionsJobId: raw.draftOptionsJobId ?? null,
+    honorableMentionsRanked: Array.isArray(
+      (raw as RoomState & { honorableMentionsRanked?: string[] })
+        .honorableMentionsRanked,
+    )
+      ? (raw as RoomState).honorableMentionsRanked
+      : [],
     bankBeansReady: raw.bankBeansReady ?? {},
     rematchReady: raw.rematchReady ?? {},
     diceLapsCompleted:
@@ -1960,6 +1968,7 @@ export class QuarryServer extends Server<Env> {
     this.state.judgeStatus = "idle";
     this.state.judgeJobId = null;
     this.state.judgeNotice = null;
+    this.state.honorableMentionsRanked = [];
     this.state.earnedThisRound = {};
     this.state.wagers = {};
     this.state.humanVotes = {};
@@ -2008,7 +2017,7 @@ export class QuarryServer extends Server<Env> {
       id: t.id,
       text: t.text,
       scope: t.scope,
-      scopeBoundary: t.scopeBoundary,
+      scopeBoundary: sanitizeScopeBoundary(t.text, t.scopeBoundary),
     }));
     this.state.topicVotes = {};
   }
@@ -2038,11 +2047,12 @@ export class QuarryServer extends Server<Env> {
     if (this.state.phase !== "TOPIC_SELECTION") throw new Error("Wrong phase");
     const clean = text.trim().slice(0, 80);
     if (clean.length < 3) throw new Error("Topic too short");
+    const rawBoundary = (scopeBoundary || "Host custom topic.").slice(0, 160);
     const option: TopicOption = {
       id: `custom-${Date.now()}`,
       text: clean,
       scope: scope === "custom" ? "everyday" : scope,
-      scopeBoundary: (scopeBoundary || "Host custom topic.").slice(0, 160),
+      scopeBoundary: sanitizeScopeBoundary(clean, rawBoundary),
       isCustom: true,
     };
     this.state.topicOptions = [option];
@@ -2108,6 +2118,8 @@ export class QuarryServer extends Server<Env> {
     this.state.draftOptions = [];
     this.state.draftOptionsStatus = "idle";
     this.state.draftOptionsJobId = null;
+    // Fresh topic — hide any prior round's AI top answers until voting ends.
+    this.state.honorableMentionsRanked = [];
     bump(this.state);
     // Topic locked → straight into draft (no prep countdown).
     await this.beginDraft();
@@ -2451,6 +2463,7 @@ export class QuarryServer extends Server<Env> {
       this.state.humanVotes = {};
       this.state.scores = [];
       this.state.scoresLocked = false;
+      this.state.honorableMentionsRanked = [];
       // Invalidate any in-flight /api/judge so a late success cannot apply
       // scores (or finalize) after we've left voting for a redo.
       if (this.state.judgeJobId) {
@@ -2532,6 +2545,7 @@ export class QuarryServer extends Server<Env> {
     this.state.scores = [];
     this.state.scoresLocked = false;
     this.state.bankBeansReady = {};
+    this.state.honorableMentionsRanked = [];
     this.state.judgeStatus = "pending";
     this.state.judgeNotice = null;
     this.state.judgeJobId = `judge-${this.state.topicRound}-${this.state.phaseRevision + 1}`;
@@ -2655,6 +2669,7 @@ export class QuarryServer extends Server<Env> {
             rosterQuality: number;
             explanation: string;
           }>;
+          honorableMentions?: unknown;
           fallback?: boolean;
           fallbackReason?: RoomState["lastJudgeFallbackReason"];
           limitation?: string;
@@ -2718,6 +2733,10 @@ export class QuarryServer extends Server<Env> {
 
         // Success — apply once (idempotent via jobId + scoresLocked guards).
         this.state.scores = mapped;
+        // Piggybacked on the same judge call — keep private until voting ends.
+        this.state.honorableMentionsRanked = cleanHonorableMentions(
+          data.honorableMentions,
+        );
         this.state.judgeStatus = "ready";
         this.state.judgeNotice = null;
         this.state.lastJudgeOutcome = "ok";
@@ -2772,6 +2791,7 @@ export class QuarryServer extends Server<Env> {
     }
     const rosters = buildAnonymousRosters(this.state.seatOrder, picksByPlayer);
     this.state.scores = neutralJudgments(rosters);
+    this.state.honorableMentionsRanked = [];
     this.state.judgeStatus = "failed";
     this.state.lastJudgeOutcome = "fallback";
     this.state.lastJudgeFallbackReason = meta?.fallbackReason ?? "provider_error";

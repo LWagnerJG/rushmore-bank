@@ -1586,6 +1586,64 @@ html.party-on .brand-shimmer {
   margin-bottom: var(--space-2);
 }
 
+/* Score reveal — AI honorable mentions (collapsed by default) */
+.honorable-mentions {
+  margin-top: var(--space-2);
+}
+.honorable-mentions-toggle {
+  display: flex;
+  width: 100%;
+  min-height: var(--tap-min);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.35rem 0.15rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.honorable-mentions-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.honorable-mentions-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.honorable-mentions-caret {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.honorable-mentions-list {
+  margin: 0;
+  padding: 0 0 0.15rem;
+  list-style: none;
+  display: grid;
+  gap: 0.28rem;
+}
+.honorable-mentions-list li {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr;
+  gap: 0.45rem;
+  align-items: baseline;
+}
+.honorable-mentions-rank {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+.honorable-mentions-text {
+  font-size: 0.86rem;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
 /* End of game — rematch + quiet home; winner sweep lives on reveal rows */
 .endgame-panel {
   flex: 1 0 auto;

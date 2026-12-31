@@ -73,6 +73,7 @@ function finaleState(players: Player[]): PublicRoomState {
     picks: [],
     takenNormalized: [],
     draftOptionsStatus: "idle",
+  honorableMentions: [],
     pickDeadlineAt: null,
     pickPaused: false,
     pickPauseRemainingMs: null,

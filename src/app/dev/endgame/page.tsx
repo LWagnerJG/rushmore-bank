@@ -68,6 +68,7 @@ function baseState(
     picks: [],
     takenNormalized: [],
     draftOptionsStatus: "idle",
+  honorableMentions: [],
     pickDeadlineAt: null,
   pickPaused: false,
   pickPauseRemainingMs: null,

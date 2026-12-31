@@ -11,6 +11,8 @@ import type {
 } from "../types";
 import { RULES } from "../rules";
 import { presenceFor } from "../presence";
+import { filterHonorableMentions } from "../honorable-mentions";
+import { sanitizeScopeBoundary } from "../scope-boundary";
 
 /**
  * Phases whose UI never reads draft picks / judge scores / topic cards.
@@ -178,7 +180,23 @@ export function projectPublicStateShared(
   const selectedTopic =
     payloadSlim || !state.selectedTopic
       ? null
-      : { ...state.selectedTopic };
+      : {
+          ...state.selectedTopic,
+          scopeBoundary: sanitizeScopeBoundary(
+            state.selectedTopic.text,
+            state.selectedTopic.scopeBoundary,
+          ),
+        };
+
+  // Honorable mentions stay server-private until voting ends (scoresLocked).
+  // Never leak the ranked list during DRAFT / REVIEW / VOTING_AND_JUDGING.
+  const honorableMentions =
+    state.scoresLocked && state.phase !== "VOTING_AND_JUDGING"
+      ? filterHonorableMentions(
+          state.honorableMentionsRanked ?? [],
+          state.picks.map((p) => p.text),
+        )
+      : [];
 
   return {
     code: state.code,
@@ -192,7 +210,12 @@ export function projectPublicStateShared(
     configuredTopicRounds: state.configuredTopicRounds,
     // usedTopicIds / draftOptions / full ledger / checkpoint stay server-side —
     // they were unused by the UI and dominated late-game WS payloads.
-    topicOptions: topicSlim ? [] : state.topicOptions.map((t) => ({ ...t })),
+    topicOptions: topicSlim
+      ? []
+      : state.topicOptions.map((t) => ({
+          ...t,
+          scopeBoundary: sanitizeScopeBoundary(t.text, t.scopeBoundary),
+        })),
     topicVoteCounts: topicSlim ? {} : topicVoteCounts,
     selectedTopic,
     topicRerollsUsed: state.topicRerollsUsed,
@@ -206,6 +229,8 @@ export function projectPublicStateShared(
     picks: payloadSlim ? [] : state.picks.map((p) => ({ ...p })),
     takenNormalized: payloadSlim ? [] : [...state.takenNormalized],
     draftOptionsStatus: state.draftOptionsStatus,
+    // Tiny list — always project when eligible (including slim dice phases).
+    honorableMentions,
     pickDeadlineAt: state.pickDeadlineAt,
     pickPaused: state.pickPaused,
     pickPauseRemainingMs: state.pickPauseRemainingMs,
@@ -269,7 +294,7 @@ export function projectPublicStateShared(
  * - Ballots: progress + own vote only (never voter→choice maps)
  * - Dice: hide faces / outcome text until settle (pots applied server-side only after settle)
  * - Private Stash (draft queue) never lives on RoomState
- * - draftOptionsJobId / ledger / usedTopicIds stay server-only
+ * - draftOptionsJobId / honorableMentionsRanked / ledger / usedTopicIds stay server-only
  * - hostAiJudge only for the current host
  */
 export function projectPublicState(
@@ -314,6 +339,7 @@ export function publicStateLeaksBallots(
     Object.prototype.hasOwnProperty.call(pub, "processedActionIds") ||
     Object.prototype.hasOwnProperty.call(pub, "judgeJobId") ||
     Object.prototype.hasOwnProperty.call(pub, "draftOptionsJobId") ||
+    Object.prototype.hasOwnProperty.call(pub, "honorableMentionsRanked") ||
     Object.prototype.hasOwnProperty.call(pub, "lastJudgeOutcome") ||
     Object.prototype.hasOwnProperty.call(pub, "lastJudgeFallbackReason") ||
     Object.prototype.hasOwnProperty.call(pub, "lastJudgeModel") ||

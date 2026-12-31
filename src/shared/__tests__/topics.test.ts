@@ -59,6 +59,17 @@ describe("topic bank", () => {
       expect(banned.test(t.text)).toBe(false);
     }
   });
+
+  it("never puts answer examples in letter/color topic subtitles", () => {
+    for (const t of TOPICS) {
+      if (!/start with [a-z]|things that are \w+/i.test(t.text)) continue;
+      expect(t.scopeBoundary).not.toMatch(/\be\.g\./i);
+      expect(t.scopeBoundary).not.toMatch(/\bcommon [a-z] words?\b/i);
+      expect(t.scopeBoundary).not.toMatch(
+        /^[A-Za-z][^—–-]*,\s*[a-z].+[—–-]/,
+      );
+    }
+  });
 });
 
 describe("pickRandomTopics anti-repeat", () => {

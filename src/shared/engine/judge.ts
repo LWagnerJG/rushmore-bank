@@ -18,7 +18,8 @@ import type { RosterScore } from "../types";
  */
 export function judgeMaxOutputTokens(rosterCount: number): number {
   const n = Math.max(2, Math.min(RULES.maxPlayers, Math.floor(rosterCount) || 2));
-  return Math.min(2048, Math.max(320, 140 * n));
+  // +160 leaves room for an 8–10 item honorableMentions array (same call).
+  return Math.min(2048, Math.max(320, 140 * n) + 160);
 }
 
 export interface RawJudgment {

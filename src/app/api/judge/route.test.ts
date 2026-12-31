@@ -144,6 +144,7 @@ describe("/api/judge free-tier flash-lite chain", () => {
     expect(data.fallback).toBe(false);
     expect(data.fallbackReason).toBeUndefined();
     expect(data.judgments[0].topicFit).toBe(8);
+    expect(data.honorableMentions).toEqual([]);
     expect(data.model).toBe("gemini-3.5-flash-lite");
     expect(data.provider).toBe("gemini");
     expect(typeof data.latencyMs).toBe("number");
@@ -153,6 +154,43 @@ describe("/api/judge free-tier flash-lite chain", () => {
       .filter(isGenerate);
     expect(generateUrls[0]).toContain("gemini-3.5-flash-lite");
     expect(generateUrls.some((u) => u.includes("api.openai.com"))).toBe(false);
+  });
+
+  it("piggybacks ranked honorableMentions without failing scoring", async () => {
+    process.env.GEMINI_API_KEY = "test-gemini";
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (isModelsList(url)) return modelsListResponse();
+      if (isGenerate(url)) {
+        const base = JSON.parse(judgmentsJson()) as {
+          judgments: unknown[];
+        };
+        return geminiOkResponse(
+          JSON.stringify({
+            judgments: base.judgments,
+            honorableMentions: [
+              "Golden Retriever",
+              "  Labrador  ",
+              "golden retriever",
+              "x".repeat(60),
+              "Corgi",
+            ],
+          }),
+        );
+      }
+      return new Response("nope", { status: 500 });
+    });
+
+    const { POST } = await import("./route");
+    const res = await POST(partyRequest());
+    const data = await res.json();
+    expect(data.fallback).toBe(false);
+    expect(data.judgments).toHaveLength(2);
+    expect(data.honorableMentions).toEqual([
+      "Golden Retriever",
+      "Labrador",
+      "Corgi",
+    ]);
   });
 
   it("429 skips straight to the next model", async () => {
