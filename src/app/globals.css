@@ -1649,7 +1649,7 @@ html.party-on .brand-shimmer {
   }
 }
 
-/* Room-scoped all-time high — quiet line; coral badge when broken this game */
+/* Personal all-time high — coral badge when this device beats its bestScore */
 .endgame-ath {
   margin: 0;
   display: flex;

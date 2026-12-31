@@ -12,10 +12,13 @@ export function ResultsPanel({
   state,
   you,
   send,
+  newPersonalBest = false,
 }: {
   state: PublicRoomState;
   you: Player;
   send: (m: ClientMessage) => void;
+  /** Device-local personal best for this finished game (not room-scoped). */
+  newPersonalBest?: boolean;
 }) {
   const ranked = [...state.players]
     .filter((p) => p.role === "player")
@@ -56,29 +59,18 @@ export function ResultsPanel({
     setRevealDone(hasRevealCompleted(revealKey));
   }, [revealKey]);
 
+  // Personal ATH only — same device identity as All-Time Beans / bestScore.
+  // Room-scoped marks always celebrated the first finish in a new/recycled
+  // room, so a 400 after a 500 still said "all-time high."
   const athBlock =
-    revealDone && final && state.allTimeHigh ? (
+    revealDone && final && you.role === "player" && newPersonalBest ? (
       <p
-        className={`endgame-ath type-meta text-center${state.newAllTimeHigh ? " endgame-ath-new" : ""}`}
+        className="endgame-ath endgame-ath-new type-meta text-center"
         role="status"
         aria-live="polite"
       >
-        {state.newAllTimeHigh ? (
-          <>
-            <span className="endgame-ath-badge">New all-time high!</span>
-            <span className="endgame-ath-line">
-              {state.allTimeHigh.score} by {state.allTimeHigh.name}
-            </span>
-          </>
-        ) : (
-          <>
-            All-time high:{" "}
-            <span className="endgame-ath-score tabular-nums">
-              {state.allTimeHigh.score}
-            </span>{" "}
-            by {state.allTimeHigh.name}
-          </>
-        )}
+        <span className="endgame-ath-badge">New all-time high!</span>
+        <span className="endgame-ath-line tabular-nums">{you.stones}</span>
       </p>
     ) : null;
 

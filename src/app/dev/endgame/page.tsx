@@ -240,7 +240,12 @@ export default function EndgameLabPage() {
         </p>
       </div>
 
-      <ResultsPanel state={state} you={you} send={send} />
+      <ResultsPanel
+        state={state}
+        you={you}
+        send={send}
+        newPersonalBest={athMode === "new"}
+      />
 
       <Link href="/" className="lab-chrome type-meta text-[var(--muted)]">
         ← Home

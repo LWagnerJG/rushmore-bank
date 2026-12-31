@@ -92,6 +92,7 @@ export function RoomClient({
     joined,
     removed,
     seatContested,
+    newPersonalBest,
     join,
     rename,
     send,
@@ -280,11 +281,18 @@ export function RoomClient({
         return <DicePanel state={state} you={you} youId={youId} send={send} />;
       case "ROUND_RESULTS":
       case "GAME_RESULTS":
-        return <ResultsPanel state={state} you={you} send={send} />;
+        return (
+          <ResultsPanel
+            state={state}
+            you={you}
+            send={send}
+            newPersonalBest={newPersonalBest}
+          />
+        );
       default:
         return null;
     }
-  }, [state, you, youId, send]);
+  }, [state, you, youId, send, rename, newPersonalBest]);
 
   if (!joined || !you) {
     // The status line already says "Connecting…" while the socket is down.

@@ -5,6 +5,7 @@ import {
   emptyProfileStats,
   gameResultId,
   isGameWinner,
+  isNewPersonalAllTimeHigh,
   loadProfileStats,
   profileStatsKey,
   recordGameResult,
@@ -59,12 +60,50 @@ describe("profile stats persistence", () => {
       winStreak: 1,
       totalBeans: 42,
       allTimeBeans: 42,
+      newPersonalBest: true,
     });
     expect(recordGameResult({ clientId, gameId, score: 99, won: true })).toBe(
       null,
     );
     expect(loadProfileStats(clientId).wins).toBe(1);
     expect(loadProfileStats(clientId).bestScore).toBe(42);
+  });
+
+  it("flags newPersonalBest only when the score strictly beats prior best", () => {
+    expect(isNewPersonalAllTimeHigh(512, 0, 0)).toBe(true);
+    const clientId = "ath-client";
+    expect(
+      recordGameResult({
+        clientId,
+        gameId: "H1",
+        score: 512,
+        won: true,
+      })?.newPersonalBest,
+    ).toBe(true);
+    expect(
+      recordGameResult({
+        clientId,
+        gameId: "H2",
+        score: 400,
+        won: false,
+      })?.newPersonalBest,
+    ).toBe(false);
+    expect(
+      recordGameResult({
+        clientId,
+        gameId: "H3",
+        score: 512,
+        won: true,
+      })?.newPersonalBest,
+    ).toBe(false);
+    expect(
+      recordGameResult({
+        clientId,
+        gameId: "H4",
+        score: 513,
+        won: true,
+      })?.newPersonalBest,
+    ).toBe(true);
   });
 
   it("counts ties as wins and resets streak on a loss", () => {

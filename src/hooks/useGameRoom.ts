@@ -25,6 +25,8 @@ import { loadAvatarId } from "@/lib/avatar-prefs";
 import {
   gameResultId,
   isGameWinner,
+  loadProfileStats,
+  personalBestStatusForGame,
   recordGameResult,
   standingRankForPlayer,
 } from "@/lib/profile-stats";
@@ -217,6 +219,9 @@ export function useGameRoom(
   const [joined, setJoined] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [seatContested, setSeatContested] = useState(false);
+  /** Device-local personal ATH for the current finished game (not room-scoped). */
+  const [newPersonalBest, setNewPersonalBest] = useState(false);
+  const personalBestGameIdRef = useRef<string | null>(null);
   const seatContestedRef = useRef(false);
   const removedRef = useRef(wasRemovedFromRoom(code));
   const playerId = useMemo(() => getStablePlayerId(code), [code]);
@@ -404,6 +409,10 @@ export function useGameRoom(
             // Swallow double-tap race rejects that land right after a success.
             suppressRaceUntilRef.current = Date.now() + RACE_ERROR_SUPPRESS_MS;
           }
+          if (rematchReset && msg.state.phase === "LOBBY") {
+            personalBestGameIdRef.current = null;
+            setNewPersonalBest(false);
+          }
           if (removedRef.current) return;
           const me = msg.state.players.find((p) => p.id === msg.youId);
           if (me) {
@@ -419,17 +428,33 @@ export function useGameRoom(
               at: Date.now(),
             });
             // Device-local all-time stats — once per gameId (reconnect-safe).
+            // Personal ATH must use the prior bestScore (same identity as
+            // All-Time Beans), not the room-scoped PartyServer mark — a fresh
+            // or recycled room always looked like a new high otherwise.
             if (msg.state.phase === "GAME_RESULTS" && role === "player") {
+              const clientId = getStableClientId();
+              const gameId = gameResultId(msg.state.code, msg.state.createdAt);
               const rank =
                 standingRankForPlayer(msg.state.players, msg.youId) ?? undefined;
-              recordGameResult({
-                clientId: getStableClientId(),
-                gameId: gameResultId(msg.state.code, msg.state.createdAt),
+              const outcome = recordGameResult({
+                clientId,
+                gameId,
                 score: me.stones,
                 won: isGameWinner(msg.state.players, msg.youId),
                 rank,
                 nickname: me.name,
               });
+              const isNew = outcome
+                ? outcome.newPersonalBest
+                : personalBestStatusForGame(
+                    loadProfileStats(clientId),
+                    gameId,
+                    me.stones,
+                  );
+              if (personalBestGameIdRef.current !== gameId) {
+                personalBestGameIdRef.current = gameId;
+                setNewPersonalBest(isNew);
+              }
             }
           }
         } else if (msg.type === "error") {
@@ -656,6 +681,7 @@ export function useGameRoom(
     joined,
     removed,
     seatContested,
+    newPersonalBest,
     join,
     rename,
     send,

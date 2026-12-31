@@ -172,12 +172,58 @@ export type RecordGameResultInput = {
 };
 
 /**
+ * Whether this final score is a new personal all-time high.
+ * First finished game always counts; ties with the prior best do not.
+ * Compare against stats from BEFORE recording this game.
+ */
+export function isNewPersonalAllTimeHigh(
+  score: number,
+  previousBestScore: number,
+  gamesPlayed: number,
+): boolean {
+  if (gamesPlayed <= 0) return true;
+  return score > previousBestScore;
+}
+
+/**
+ * Recompute personal ATH after a game is (or isn't yet) in the ledger.
+ * Used on reconnect when recordGameResult is a no-op.
+ */
+export function personalBestStatusForGame(
+  stats: ProfileStats,
+  gameId: string,
+  score: number,
+): boolean {
+  const id = gameId.trim();
+  if (!id) return false;
+  if (!stats.recordedGameIds.includes(id)) {
+    return isNewPersonalAllTimeHigh(
+      score,
+      stats.bestScore,
+      stats.gamesPlayed,
+    );
+  }
+  if (stats.gamesPlayed <= 1) return true;
+  const others = (stats.gameLedger ?? []).filter((e) => e.gameId !== id);
+  if (others.length > 0) {
+    return others.every((e) => e.score < score);
+  }
+  // Legacy profiles without a ledger: don't guess a celebration.
+  return false;
+}
+
+export type RecordGameResultOutcome = ProfileStats & {
+  /** Strict personal best vs prior device stats (same identity as All-Time Beans). */
+  newPersonalBest: boolean;
+};
+
+/**
  * Apply one GAME_RESULTS outcome. Returns null when this gameId was already
  * recorded (reconnect / refresh safety).
  */
 export function recordGameResult(
   input: RecordGameResultInput,
-): ProfileStats | null {
+): RecordGameResultOutcome | null {
   const clientId = input.clientId ?? getStableClientId();
   const gameId = input.gameId.trim();
   if (!gameId) return null;
@@ -186,6 +232,11 @@ export function recordGameResult(
   if (prev.recordedGameIds.includes(gameId)) return null;
 
   const score = Math.max(0, Math.floor(input.score));
+  const newPersonalBest = isNewPersonalAllTimeHigh(
+    score,
+    prev.bestScore,
+    prev.gamesPlayed,
+  );
   const rank = Math.max(
     1,
     Math.floor(input.rank ?? (input.won ? 1 : 2)),
@@ -205,7 +256,7 @@ export function recordGameResult(
   };
   saveProfileStats(clientId, next);
   void pushProfileStatsToServer(clientId, next, input.nickname);
-  return next;
+  return { ...next, newPersonalBest };
 }
 
 /**
