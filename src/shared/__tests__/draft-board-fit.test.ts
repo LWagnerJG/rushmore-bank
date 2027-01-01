@@ -121,6 +121,8 @@ describe("draft board fit (no scroll, one row per player)", () => {
     expect(board).toMatch(/computeDraftBoardFit/);
     expect(board).toMatch(/visualViewport/);
     expect(board).toMatch(/availableDraftBoardHeightPx/);
+    expect(board).toMatch(/applyDraftBoardFitVars/);
+    expect(board).toMatch(/data-draft-fit-smooth/);
     expect(board).toMatch(/draft-board-cell-fresh/);
     expect(board).toMatch(/draft-board-rows/);
     expect(board).toMatch(/draft-board-player/);

@@ -282,10 +282,19 @@ export function availableDraftBoardHeightPx(input: {
   innerHeight: number;
   visualViewportHeight?: number | null;
   visualViewportOffsetTop?: number | null;
+  /** navigator.virtualKeyboard.boundingRect.height when present. */
+  virtualKeyboardHeight?: number | null;
   /** Keep a little air above the keyboard / home indicator. */
   bottomPad?: number;
 }): number {
-  const bottom = visualViewportBottomPx(input);
+  const vvBottom = visualViewportBottomPx(input);
+  const vkH = input.virtualKeyboardHeight;
+  let bottom = vvBottom;
+  if (typeof vkH === "number" && Number.isFinite(vkH) && vkH > 0) {
+    const vkBottom = Math.max(0, input.innerHeight - vkH);
+    // Prefer the tighter (higher) occlusion so the board clears the keyboard.
+    bottom = Math.min(vvBottom, vkBottom);
+  }
   const pad = input.bottomPad ?? 8;
   return Math.max(0, bottom - input.boardTop - pad);
 }
