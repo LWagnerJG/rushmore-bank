@@ -10,10 +10,12 @@ const wager = read("../../components/WagerPanel.tsx");
 const results = read("../../components/ResultsPanel.tsx");
 const lobby = read("../../components/LobbyPanel.tsx");
 const rushmore = read("../../components/RushmoreCard.tsx");
-const dice = read("../../components/DicePanel.tsx");
+const vote = read("../../components/VotePanel.tsx");
+const dicePanel = read("../../components/DicePanel.tsx");
+const diceScene = read("../../components/dice/DiceScene.tsx");
 const room = read("../../components/RoomClient.tsx");
 
-describe("waiting-on-you coral CTA pulse + pin", () => {
+describe("waiting-on-you coral CTA pulse — scoped allowlist", () => {
   it("defines a gentle ~1.5–2s glow loop with reduced-motion fallback", () => {
     expect(css).toMatch(/@keyframes\s+coral-waiting-glow/);
     expect(css).toMatch(/\.btn-waiting-pulse/);
@@ -40,14 +42,43 @@ describe("waiting-on-you coral CTA pulse + pin", () => {
     expect(css).toMatch(/\.btn-waiting-pulse\.btn-done/);
   });
 
-  it("wires pulse onto every waiting-on-you coral CTA", () => {
-    expect(draft).toMatch(/btn-waiting-pulse/);
-    expect(score).toMatch(/btn-waiting-pulse/);
-    expect(wager).toMatch(/btn-waiting-pulse/);
-    expect(results).toMatch(/btn-waiting-pulse/);
-    expect(lobby).toMatch(/btn-waiting-pulse/);
+  it("pulses only the five blocked-on-you CTAs", () => {
+    // 1. Roll — dice tray when canRoll
+    expect(diceScene).toMatch(/canRoll \? "btn-waiting-pulse"/);
+    expect(dicePanel).not.toMatch(/btn-waiting-pulse/);
+
+    // 2. Lock in — your turn + typed/ready
+    expect(draft).toMatch(/showAsLock && canLock \? "btn-waiting-pulse"/);
+
+    // 3. Submit vote — last non-voter only (cards via waitingPulse prop)
+    expect(vote).toMatch(/waitingCount === 1/);
+    expect(vote).toMatch(/lastVoterPulse/);
+    expect(vote).toMatch(/waitingPulse=\{lastVoterPulse && interactive\}/);
+    expect(rushmore).toMatch(/waitingPulse && !selected && !disabled/);
     expect(rushmore).toMatch(/rushmore-card-waiting-pulse/);
-    expect(dice).toMatch(/btn-waiting-pulse/);
+
+    // 4. Start game — host when lobby can start
+    expect(lobby).toMatch(/canStart \? " btn-your-turn btn-waiting-pulse"/);
+
+    // 5. Start voting — host during post-draft quiet hold
+    expect(draft).toMatch(/quietHold && you\.isHost/);
+    expect(draft).toMatch(
+      /btn-primary btn-your-turn btn-waiting-pulse w-full/,
+    );
+    expect(draft).toMatch(/>\s*Start voting\s*</);
+    expect(draft).toMatch(/phase-sticky-cta draft-hold-cta/);
+  });
+
+  it("does not pulse optional or non-blocking actions", () => {
+    expect(score).not.toMatch(/btn-waiting-pulse/);
+    expect(wager).not.toMatch(/btn-waiting-pulse/);
+    expect(results).not.toMatch(/btn-waiting-pulse/);
+    expect(dicePanel).not.toMatch(/btn-waiting-pulse/);
+    // Stash stays secondary — never the waiting pulse
+    expect(draft).toMatch(/btn-secondary draft-pick-submit/);
+    expect(draft).not.toMatch(
+      /btn-secondary draft-pick-submit[^"]*btn-waiting-pulse/,
+    );
   });
 
   it("keeps waiting CTAs pinned in view (sticky composer / phase dock)", () => {
@@ -56,8 +87,8 @@ describe("waiting-on-you coral CTA pulse + pin", () => {
     expect(composer).toMatch(/position:\s*sticky/);
     expect(composer).toMatch(/top:\s*0/);
     expect(css).toMatch(/\.phase-sticky-cta\s*\{[\s\S]*?position:\s*sticky/);
-    expect(score).toMatch(/phase-sticky-cta/);
-    expect(wager).toMatch(/phase-sticky-cta/);
+    expect(lobby).toMatch(/lobby-start-slot phase-sticky-cta/);
+    expect(draft).toMatch(/phase-sticky-cta draft-hold-cta/);
   });
 
   it("shows a quiet Round X of N in the dice-phase chrome header", () => {

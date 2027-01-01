@@ -87,7 +87,7 @@ export function WagerPanel({
         <div className="phase-sticky-cta">
           <button
             type="button"
-            className={`btn-primary btn-your-turn w-full${busy ? "" : " btn-waiting-pulse"}`}
+            className="btn-primary w-full"
             disabled={busy}
             onClick={() => {
               if (busy) return;
@@ -136,7 +136,7 @@ export function WagerPanel({
       <div className="phase-sticky-cta">
         <button
           type="button"
-          className={`btn-primary btn-your-turn w-full${busy ? "" : " btn-waiting-pulse"}`}
+          className="btn-primary w-full"
           disabled={busy}
           onClick={() => {
             if (busy) return;

@@ -4427,6 +4427,17 @@ html.party-on .status-pill-ready {
   position: relative;
   z-index: 1;
 }
+/* Waiting-on-you roll: inset coral breathe (tray clips overflow). */
+.bean-dice-tray.btn-waiting-pulse {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--coral) 34%, transparent);
+}
+.bean-dice-tray.btn-waiting-pulse::after {
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--coral) 28%, transparent);
+  opacity: 0.16;
+}
 .bean-dice-tray-armed:active {
   transform: scale(0.985);
 }
@@ -4739,15 +4750,8 @@ html.dice-your-turn::after {
   /* Quiet last-pick beat: board only — tighter gap, no composer. */
   gap: var(--space-3);
 }
-.draft-hold-skip {
-  align-self: flex-start;
-  margin: 0;
-  padding: 0.35rem 0;
-  background: none;
-  border: 0;
-  min-height: var(--tap-min);
-  font-size: var(--text-meta);
-  letter-spacing: 0.01em;
+.draft-hold-cta {
+  margin-top: var(--space-2);
 }
 .draft-board {
   display: flex;

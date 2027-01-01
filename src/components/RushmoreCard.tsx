@@ -18,6 +18,7 @@ export const RushmoreCard = memo(function RushmoreCard({
   compact,
   density = "cozy",
   highlightTurnIndex,
+  waitingPulse = false,
 }: {
   name: string;
   picks: DraftPick[];
@@ -32,6 +33,8 @@ export const RushmoreCard = memo(function RushmoreCard({
   density?: "cozy" | "snug" | "dense";
   /** Draft-complete beat: emphasize the just-locked pick. */
   highlightTurnIndex?: number;
+  /** Soft coral breathe — only when the room is blocked on this vote. */
+  waitingPulse?: boolean;
 }) {
   const sorted = [...picks]
     .sort((a, b) => a.pickIndex - b.pickIndex)
@@ -103,8 +106,10 @@ export const RushmoreCard = memo(function RushmoreCard({
           "rushmore-card",
           `rushmore-card-${dens}`,
           "rushmore-card-your-turn",
-          // Others wait on this vote — soft breathe until a card is picked.
-          !selected && !disabled ? "rushmore-card-waiting-pulse" : "",
+          // Soft breathe only when VotePanel says you're the last voter.
+          waitingPulse && !selected && !disabled
+            ? "rushmore-card-waiting-pulse"
+            : "",
           "w-full",
           "text-left",
           selected ? "rushmore-card-selected" : "",

@@ -88,7 +88,7 @@ export function ResultsPanel({
           <div className="stack-row">
             <button
               type="button"
-              className="btn-primary btn-your-turn btn-waiting-pulse flex-1"
+              className="btn-primary flex-1"
               onClick={() => send({ type: "party_resolve", choice: "done" })}
             >
               I finished my drink
@@ -111,7 +111,7 @@ export function ResultsPanel({
         <div className="phase-sticky-cta">
           <button
             type="button"
-            className={`btn-primary w-full${drinkBlocked ? "" : " btn-your-turn btn-waiting-pulse"}`}
+            className="btn-primary w-full"
             disabled={drinkBlocked}
             onClick={() => send({ type: "next_topic" })}
           >
@@ -148,7 +148,7 @@ export function ResultsPanel({
           </p>
           <button
             type="button"
-            className={`btn-primary btn-your-turn endgame-rematch-btn w-full${state.myRematchReady ? " btn-done" : " btn-waiting-pulse"}`}
+            className={`btn-primary endgame-rematch-btn w-full${state.myRematchReady ? " btn-done" : ""}`}
             disabled={state.myRematchReady}
             onClick={() => send({ type: "play_again" })}
           >
