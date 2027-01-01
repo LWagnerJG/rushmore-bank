@@ -17,9 +17,11 @@ function rule(selector: string): string {
 }
 
 describe("draft declutter (Luke iPhone DRAFT pass)", () => {
-  it("hides PlayerRail during DRAFT/CORRECTION — board headers are the roster", () => {
+  it("hides PlayerRail during DRAFT/CORRECTION — board rows are the roster", () => {
     expect(room).toMatch(/phase !== "DRAFT"/);
     expect(room).toMatch(/phase !== "CORRECTION"/);
+    expect(board).toMatch(/draft-board-player/);
+    expect(board).toMatch(/draft-board-rows/);
   });
 
   it("uses one soft composer surface — inset Lock in, no double borders", () => {
@@ -103,10 +105,11 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
     expect(cellText).not.toMatch(/word-break:\s*break-word/);
     const th = rule(".draft-board-table thead th");
     expect(th).toMatch(/background:\s*transparent/);
-    const you = rule(".draft-board-table thead th.is-you");
+    const you = rule(".draft-board-table tbody th.draft-board-player.is-you");
     expect(you).toMatch(/color-mix/);
     const empty = rule(".draft-board-cell-empty");
     expect(empty).toMatch(/0\.32/);
+    expect(board).toMatch(/draft-board-row-active/);
   });
 
   it("never scrolls the draft board — overflow hidden, no max-height trap", () => {

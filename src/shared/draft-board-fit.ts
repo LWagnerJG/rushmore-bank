@@ -1,53 +1,65 @@
 /**
- * Scale the draft board so every seat column and pick row fits in the
+ * Scale the draft board so every player row and pick cell fits in the
  * visible viewport — including when the iOS keyboard shrinks visualViewport.
  *
- * Prefer shrinking cell height / padding / type / gaps over scrolling.
- * Never grows past the comfortable base sizes (declutter contract).
+ * Layout is one row per player (name column + pick cells). Prefer shrinking
+ * cell height / padding / type / gaps over scrolling. Never grows past the
+ * comfortable base sizes (declutter contract).
  */
 
 export type DraftBoardFit = {
-  /** Body cell outer height (px). */
+  /** Body cell outer height (px) — one player row. */
   cellH: number;
   cellPadY: number;
   cellPadX: number;
   cellFs: number;
-  /** Header row budget (px), including padding. */
+  /** Category header row budget (px), including padding. */
   thH: number;
   thPadY: number;
   thFs: number;
   gapX: number;
   gapY: number;
+  /** Left player column width (px). */
+  nameColW: number;
+  /** Bean avatar size inside the name column (px). */
+  avatarSize: number;
 };
 
 /** Comfortable phone sizes (~2–5 seats, keyboard closed). */
 export const DRAFT_BOARD_FIT_BASE: DraftBoardFit = {
-  cellH: 46,
-  cellPadY: 6,
-  cellPadX: 9,
+  cellH: 48,
+  cellPadY: 5,
+  cellPadX: 7,
   cellFs: 13,
-  thH: 28,
-  thPadY: 5,
-  thFs: 12,
-  gapX: 8,
-  gapY: 4,
-};
-
-/** Smallest readable tiles on SE + keyboard + 8–9 seats. */
-export const DRAFT_BOARD_FIT_FLOOR: DraftBoardFit = {
-  cellH: 28,
-  cellPadY: 2,
-  cellPadX: 2,
-  cellFs: 9,
-  thH: 20,
-  thPadY: 2,
+  thH: 22,
+  thPadY: 3,
   thFs: 11,
-  gapX: 2,
-  gapY: 2,
+  gapX: 6,
+  gapY: 3,
+  nameColW: 96,
+  avatarSize: 22,
 };
 
-/** Tallest comfortable cells — soak unused vertical space (still no scroll). */
-export const DRAFT_BOARD_FIT_CEIL_CELL_H = 104;
+/**
+ * Smallest readable tiles on 10 seats + keyboard.
+ * Vertical budget is the hard constraint (one row per seat).
+ */
+export const DRAFT_BOARD_FIT_FLOOR: DraftBoardFit = {
+  cellH: 14,
+  cellPadY: 0,
+  cellPadX: 2,
+  cellFs: 8,
+  thH: 12,
+  thPadY: 0,
+  thFs: 8,
+  gapX: 2,
+  gapY: 1,
+  nameColW: 56,
+  avatarSize: 12,
+};
+
+/** Tallest comfortable player rows — soak unused vertical space (still no scroll). */
+export const DRAFT_BOARD_FIT_CEIL_CELL_H = 72;
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
@@ -69,31 +81,35 @@ function mixFit(from: DraftBoardFit, to: DraftBoardFit, t: number): DraftBoardFi
     thFs: lerp(from.thFs, to.thFs, u),
     gapX: lerp(from.gapX, to.gapX, u),
     gapY: lerp(from.gapY, to.gapY, u),
+    nameColW: lerp(from.nameColW, to.nameColW, u),
+    avatarSize: lerp(from.avatarSize, to.avatarSize, u),
   };
 }
 
-/** Vertical space consumed by header + pick rows + border-spacing. */
+/**
+ * Vertical space consumed by category header + player rows + border-spacing.
+ * `seatCount` is the body row count (one row per player).
+ */
 export function draftBoardFitHeight(
   fit: DraftBoardFit,
-  picksPerPlayer: number,
+  seatCount: number,
 ): number {
-  const picks = Math.max(1, Math.floor(picksPerPlayer));
+  const seats = Math.max(1, Math.floor(seatCount));
   // 1 header + N body rows → N vertical border-spacing gaps.
-  return fit.thH + picks * fit.cellH + picks * fit.gapY;
+  return fit.thH + seats * fit.cellH + seats * fit.gapY;
 }
 
 /**
- * Seat-count densify before height pressure. Wide tables tighten first so
- * equal-width columns stay readable without horizontal scroll.
+ * Seat-count densify before height pressure. Many player rows tighten
+ * first so 7–10 seats stay no-scroll without waiting for keyboard shrink.
  */
 export function seatDensifyT(seatCount: number): number {
   const n = Math.max(1, Math.floor(seatCount));
-  if (n <= 5) return 0;
-  // 7–10 columns on a phone need tighter type/padding so cells ellipsize
-  // whole words ("Albatro…") instead of showing a clipped fragment.
-  if (n <= 7) return 0.55;
-  if (n <= 9) return 0.78;
-  return 0.92;
+  if (n <= 4) return 0;
+  if (n <= 6) return 0.28;
+  if (n <= 8) return 0.55;
+  if (n <= 9) return 0.72;
+  return 0.88;
 }
 
 /**
@@ -103,10 +119,11 @@ export function seatDensifyT(seatCount: number): number {
 export function computeDraftBoardFit(input: {
   availableHeight: number;
   seatCount: number;
+  /** Kept for call-site symmetry; height is driven by seat rows. */
   picksPerPlayer: number;
 }): DraftBoardFit {
-  const picks = Math.max(1, Math.floor(input.picksPerPlayer));
-  const seatT = seatDensifyT(input.seatCount);
+  const seats = Math.max(1, Math.floor(input.seatCount));
+  const seatT = seatDensifyT(seats);
   const comfortable = mixFit(
     DRAFT_BOARD_FIT_BASE,
     DRAFT_BOARD_FIT_FLOOR,
@@ -118,13 +135,13 @@ export function computeDraftBoardFit(input: {
     return roundFit(comfortable);
   }
 
-  const comfortableH = draftBoardFitHeight(comfortable, picks);
+  const comfortableH = draftBoardFitHeight(comfortable, seats);
   if (comfortableH <= avail) {
-    // Grow cell height into leftover viewport so 7p boards aren't a short
+    // Grow row height into leftover viewport so sparse boards aren't a short
     // strip over a huge empty cream field — still no scroll.
     const leftover = avail - comfortableH;
     if (leftover < 4) return roundFit(comfortable);
-    const perRow = leftover / picks;
+    const perRow = leftover / seats;
     const grownH = Math.min(
       DRAFT_BOARD_FIT_CEIL_CELL_H,
       comfortable.cellH + perRow,
@@ -132,24 +149,29 @@ export function computeDraftBoardFit(input: {
     const grown: DraftBoardFit = {
       ...comfortable,
       cellH: grownH,
-      cellPadY: Math.min(10, comfortable.cellPadY + (grownH >= 54 ? 2 : 0)),
-      cellFs: Math.min(14, comfortable.cellFs + (grownH >= 56 ? 1 : 0)),
-      gapY: Math.min(8, comfortable.gapY + (grownH >= 58 ? 1 : 0)),
-      thH: Math.min(32, comfortable.thH + (grownH >= 56 ? 2 : 0)),
-      thFs: Math.min(13, Math.max(comfortable.thFs, grownH >= 56 ? 12 : comfortable.thFs)),
+      cellPadY: Math.min(8, comfortable.cellPadY + (grownH >= 40 ? 1 : 0)),
+      cellFs: Math.min(14, comfortable.cellFs + (grownH >= 44 ? 1 : 0)),
+      gapY: Math.min(6, comfortable.gapY + (grownH >= 48 ? 1 : 0)),
+      thH: Math.min(26, comfortable.thH + (grownH >= 44 ? 2 : 0)),
+      thFs: Math.min(
+        12,
+        Math.max(comfortable.thFs, grownH >= 44 ? 11 : comfortable.thFs),
+      ),
+      nameColW: Math.min(110, comfortable.nameColW + (grownH >= 44 ? 4 : 0)),
+      avatarSize: Math.min(
+        26,
+        comfortable.avatarSize + (grownH >= 44 ? 2 : 0),
+      ),
     };
     // If growth overshoots (padding/gap), pull cellH back.
-    if (draftBoardFitHeight(grown, picks) > avail) {
-      const over = draftBoardFitHeight(grown, picks) - avail;
-      grown.cellH = Math.max(
-        comfortable.cellH,
-        grown.cellH - over / picks,
-      );
+    if (draftBoardFitHeight(grown, seats) > avail) {
+      const over = draftBoardFitHeight(grown, seats) - avail;
+      grown.cellH = Math.max(comfortable.cellH, grown.cellH - over / seats);
     }
-    return clampFitToAvail(roundFit(grown), picks, avail);
+    return clampFitToAvail(roundFit(grown), seats, avail);
   }
 
-  const floorH = draftBoardFitHeight(DRAFT_BOARD_FIT_FLOOR, picks);
+  const floorH = draftBoardFitHeight(DRAFT_BOARD_FIT_FLOOR, seats);
   if (avail <= floorH) {
     return { ...DRAFT_BOARD_FIT_FLOOR };
   }
@@ -161,32 +183,32 @@ export function computeDraftBoardFit(input: {
   for (let i = 0; i < 16; i++) {
     const mid = (lo + hi) / 2;
     const candidate = mixFit(comfortable, DRAFT_BOARD_FIT_FLOOR, mid);
-    if (draftBoardFitHeight(candidate, picks) <= avail) {
+    if (draftBoardFitHeight(candidate, seats) <= avail) {
       best = candidate;
       hi = mid;
     } else {
       lo = mid;
     }
   }
-  return clampFitToAvail(roundFit(best), picks, avail);
+  return clampFitToAvail(roundFit(best), seats, avail);
 }
 
 /** After 0.1px rounding, pull cellH back if height overshoots avail. */
 function clampFitToAvail(
   fit: DraftBoardFit,
-  picks: number,
+  seats: number,
   avail: number,
 ): DraftBoardFit {
   let next = { ...fit };
   for (let i = 0; i < 8; i++) {
-    const h = draftBoardFitHeight(next, picks);
+    const h = draftBoardFitHeight(next, seats);
     if (h <= avail) return next;
     // Floor (not round) so 0.05px reductions don't bounce back up.
     next = {
       ...next,
       cellH: Math.max(
         DRAFT_BOARD_FIT_FLOOR.cellH,
-        Math.floor((next.cellH - (h - avail) / picks) * 10) / 10,
+        Math.floor((next.cellH - (h - avail) / seats) * 10) / 10,
       ),
     };
   }
@@ -204,6 +226,8 @@ function roundFit(fit: DraftBoardFit): DraftBoardFit {
     thFs: Math.round(fit.thFs * 10) / 10,
     gapX: Math.round(fit.gapX * 10) / 10,
     gapY: Math.round(fit.gapY * 10) / 10,
+    nameColW: Math.round(fit.nameColW * 10) / 10,
+    avatarSize: Math.round(fit.avatarSize),
   };
 }
 
@@ -221,6 +245,8 @@ export function draftBoardFitStyle(
     "--draft-th-fs": `${fit.thFs}px`,
     "--draft-gap-x": `${fit.gapX}px`,
     "--draft-gap-y": `${fit.gapY}px`,
+    "--draft-name-col-w": `${fit.nameColW}px`,
+    "--draft-avatar-size": `${fit.avatarSize}px`,
   };
 }
 

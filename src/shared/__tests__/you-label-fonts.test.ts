@@ -13,9 +13,11 @@ const board = readFileSync(
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
 
 describe("you-label + font trim", () => {
-  it("shows You on the draft board column for the local player", () => {
+  it("shows You on the draft board row for the local player", () => {
     expect(board).toMatch(/draftHeaderLabel/);
     expect(board).toMatch(/mine,\s*\n\s*seatCount:/);
+    expect(board).toMatch(/draft-board-player/);
+    expect(board).toMatch(/is-you/);
     // Live cell uses a Pick N placeholder — no duplicated "Your pick" text
     expect(board).toMatch(/draft-board-cell-placeholder/);
     expect(board).not.toMatch(/draft-board-cell-caret/);

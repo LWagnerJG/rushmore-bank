@@ -39,4 +39,9 @@ describe("draft board own-pick tint", () => {
     expect(decls).toMatch(/position:\s*static/);
     expect(decls).not.toMatch(/position:\s*sticky/);
   });
+
+  it("marks the local player on the row name cell", () => {
+    expect(board).toMatch(/draft-board-player/);
+    expect(css).toMatch(/tbody th\.draft-board-player\.is-you/);
+  });
 });

@@ -16,6 +16,7 @@ import {
   turnIndexForSeatPick,
 } from "@/shared/engine/snake";
 import { readAdminUnlocked } from "@/lib/admin-session";
+import { BeanAvatar } from "@/components/BeanAvatar";
 import { FitName } from "@/components/FitName";
 import { HostSkipSheet } from "@/components/HostSkipSheet";
 import { nameWithYouSuffix } from "@/shared/you-label";
@@ -26,7 +27,10 @@ import {
   draftBoardFitStyle,
   type DraftBoardFit,
 } from "@/shared/draft-board-fit";
-import { draftHeaderLabel } from "@/shared/draft-header-label";
+import {
+  draftCategoryLabel,
+  draftHeaderLabel,
+} from "@/shared/draft-header-label";
 
 function densityFor(count: number): "fit" | "snug" | "dense" {
   // Density only tunes chrome; width always shares the phone (no sideways scroll).
@@ -58,8 +62,8 @@ export const DraftBoard = memo(function DraftBoard({
   send: (m: ClientMessage) => void;
   highlightLastPick?: boolean;
 }) {
-  // One unique column per seat, rotated by starterOffset so the round's first
-  // drafter is leftmost. Never derive from draftOrder prefix (duplicates seats).
+  // One unique row per seat, rotated by starterOffset so the round's first
+  // drafter is topmost. Never derive from draftOrder prefix (duplicates seats).
   const seats = draftBoardSeats(state.seatOrder.length, state.starterOffset);
   const density = densityFor(seats.length);
   const correcting = state.phase === "CORRECTION";
@@ -124,7 +128,7 @@ export const DraftBoard = memo(function DraftBoard({
     return () => window.removeEventListener("focus", sync);
   }, []);
 
-  // Fit every column + pick row into the visible viewport (keyboard-aware).
+  // Fit every player row + pick cell into the visible viewport (keyboard-aware).
   // Coalesce to one rAF so visualViewport scroll/resize does not thrash layout.
   useLayoutEffect(() => {
     const el = boardRef.current;
@@ -153,7 +157,9 @@ export const DraftBoard = memo(function DraftBoard({
         prev.cellPadX === next.cellPadX &&
         prev.cellPadY === next.cellPadY &&
         prev.thFs === next.thFs &&
-        prev.thPadY === next.thPadY
+        prev.thPadY === next.thPadY &&
+        prev.nameColW === next.nameColW &&
+        prev.avatarSize === next.avatarSize
           ? prev
           : next,
       );
@@ -197,6 +203,8 @@ export const DraftBoard = memo(function DraftBoard({
   }
 
   const fitVars = draftBoardFitStyle(fit);
+  // 8+ seats: short fixed label at readable size (no tiny FitName).
+  const denseNames = seats.length >= 8;
 
   return (
     <div className="draft-board" style={fitVars as CSSProperties}>
@@ -246,45 +254,64 @@ export const DraftBoard = memo(function DraftBoard({
         data-seats={seats.length}
       >
         <table
-          className={`draft-board-table draft-board-density-${density}`}
+          className={`draft-board-table draft-board-density-${density} draft-board-rows`}
           style={{
-            // Width = container (padding already applied by phase). Never
-            // overhang with negative margin — that clipped the last column.
+            // Width = container (padding already applied by phase).
             width: "100%",
             minWidth: 0,
             maxWidth: "100%",
           }}
         >
           <caption className="sr-only">
-            Exactly four picks per player. Snake order. Your column is marked
-            softly in the header; your picks use a single solid tint.
+            Exactly four picks per player. Snake order. One row per player;
+            your row is marked softly; your picks use a single solid tint.
           </caption>
           <thead>
             <tr>
-              {seats.map((seat) => {
-                const pid = state.seatOrder[seat];
-                const player = state.players.find((p) => p.id === pid);
-                const onClock = upId === pid;
-                const mine = pid === youId;
-                const cue = player ? presenceCue(player) : null;
-                const skipReady =
-                  canHostSkipSheet &&
-                  onClock &&
-                  player != null &&
-                  hostSkipReady(player);
-                const fullName = player?.name ?? "";
-                const headerText = draftHeaderLabel(fullName, {
-                  mine,
-                  seatCount: seats.length,
-                });
-                const headerTitle = mine
-                  ? nameWithYouSuffix(fullName || "You")
-                  : fullName || undefined;
-                // 7+ seats: short fixed label at readable th size (no tiny FitName).
-                const denseHeaders = seats.length >= 7;
-                const wrap = (
-                  <>
-                    {denseHeaders ? (
+              <th scope="col" className="draft-board-corner">
+                <span className="sr-only">Player</span>
+              </th>
+              {Array.from({ length: RULES.picksPerPlayer }, (_, pass) => (
+                <th
+                  scope="col"
+                  key={pass}
+                  className="draft-board-cat"
+                >
+                  {draftCategoryLabel(pass)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {seats.map((seat) => {
+              const pid = state.seatOrder[seat];
+              const player = state.players.find((p) => p.id === pid);
+              const onClock = upId === pid;
+              const mine = pid === youId;
+              const cue = player ? presenceCue(player) : null;
+              const skipReady =
+                canHostSkipSheet &&
+                onClock &&
+                player != null &&
+                hostSkipReady(player);
+              const fullName = player?.name ?? "";
+              const headerText = draftHeaderLabel(fullName, {
+                mine,
+                seatCount: seats.length,
+              });
+              const headerTitle = mine
+                ? nameWithYouSuffix(fullName || "You")
+                : fullName || undefined;
+              const nameInner = (
+                <>
+                  <BeanAvatar
+                    id={player?.avatarId}
+                    seed={pid ?? "bean"}
+                    size={fit.avatarSize}
+                    className="draft-board-avatar"
+                  />
+                  <span className="draft-board-name-stack">
+                    {denseNames ? (
                       <span
                         className="draft-board-name draft-board-name-short"
                         title={headerTitle}
@@ -317,18 +344,27 @@ export const DraftBoard = memo(function DraftBoard({
                         {cue.label}
                       </span>
                     ) : null}
-                  </>
-                );
-                return (
+                  </span>
+                </>
+              );
+              return (
+                <tr
+                  key={seat}
+                  className={[
+                    onClock ? "draft-board-row-active" : "",
+                    mine ? "draft-board-row-you" : "",
+                    cue ? "draft-board-row-away" : "",
+                    skipReady ? "draft-board-row-host-skip" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
                   <th
-                    scope="col"
-                    key={seat}
+                    scope="row"
                     className={[
+                      "draft-board-player",
                       mine ? "is-you" : "",
                       onClock ? "draft-board-on-clock" : "",
-                      onClock ? "draft-board-col-active" : "",
-                      cue ? "draft-board-col-away" : "",
-                      skipReady ? "draft-board-col-host-skip" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -342,134 +378,127 @@ export const DraftBoard = memo(function DraftBoard({
                           setSkipTarget({ id: player.id, name: player.name })
                         }
                       >
-                        {wrap}
+                        {nameInner}
                       </button>
                     ) : (
-                      <div className="draft-board-name-wrap">{wrap}</div>
+                      <div className="draft-board-name-wrap">{nameInner}</div>
                     )}
                   </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: RULES.picksPerPlayer }, (_, pass) => (
-              <tr key={pass}>
-                {seats.map((seat) => {
-                  const turn = turnIndexForSeatPick(
-                    state.draftOrder,
-                    seat,
-                    pass,
-                  );
-                  const pick =
-                    turn >= 0
-                      ? state.picks.find((p) => p.turnIndex === turn)
-                      : undefined;
-                  const pid = state.seatOrder[seat];
-                  const mine = pid === youId;
-                  const colActive = upId === pid;
-                  const current =
-                    turn >= 0 &&
-                    state.draftCursor === turn &&
-                    (state.phase === "DRAFT" || state.phase === "CORRECTION");
-                  const isRedoTarget = turn >= 0 && redoTurn === turn;
-                  const hostFocused = turn >= 0 && focusTurn === turn;
-                  const dimForRedo =
-                    correcting && !isRedoTarget && !current;
-                  const isFresh = freshTurn != null && turn === freshTurn;
-                  return (
-                    <td
-                      key={`${pass}-${seat}`}
-                      data-turn={turn >= 0 ? turn : undefined}
-                      aria-current={current || isRedoTarget ? "step" : undefined}
-                      className={[
-                        "draft-board-cell",
-                        colActive ? "draft-board-col-active" : "",
-                        mine && pick ? "draft-board-cell-mine" : "",
-                        isRedoTarget || current
-                          ? "draft-board-cell-live"
-                          : hostFocused
-                            ? "draft-board-cell-focus"
-                            : pick
-                              ? "draft-board-cell-filled"
-                              : "draft-board-cell-empty",
-                        isFresh ? "draft-board-cell-fresh" : "",
-                        dimForRedo ? "opacity-40" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                    >
-                      <div className="draft-board-cell-inner">
-                        {canShowRedo && pick ? (
-                          <button
-                            type="button"
-                            className={[
-                              "draft-board-pick-hit",
-                              hostFocused ? "draft-board-pick-hit-on" : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            aria-label={
-                              hostFocused
-                                ? "Deselect pick for redo"
-                                : `Select ${pick.text} for redo`
-                            }
-                            aria-pressed={hostFocused}
-                            onClick={() =>
-                              setHostFocusTurn((t) =>
-                                t === turn ? null : turn,
-                              )
-                            }
-                          >
-                            <span
-                              className={
-                                mine
-                                  ? "draft-board-cell-text"
-                                  : "draft-board-cell-text font-bold"
+                  {Array.from({ length: RULES.picksPerPlayer }, (_, pass) => {
+                    const turn = turnIndexForSeatPick(
+                      state.draftOrder,
+                      seat,
+                      pass,
+                    );
+                    const pick =
+                      turn >= 0
+                        ? state.picks.find((p) => p.turnIndex === turn)
+                        : undefined;
+                    const current =
+                      turn >= 0 &&
+                      state.draftCursor === turn &&
+                      (state.phase === "DRAFT" || state.phase === "CORRECTION");
+                    const isRedoTarget = turn >= 0 && redoTurn === turn;
+                    const hostFocused = turn >= 0 && focusTurn === turn;
+                    const dimForRedo =
+                      correcting && !isRedoTarget && !current;
+                    const isFresh = freshTurn != null && turn === freshTurn;
+                    return (
+                      <td
+                        key={`${seat}-${pass}`}
+                        data-turn={turn >= 0 ? turn : undefined}
+                        aria-current={
+                          current || isRedoTarget ? "step" : undefined
+                        }
+                        className={[
+                          "draft-board-cell",
+                          onClock ? "draft-board-row-cell-active" : "",
+                          mine && pick ? "draft-board-cell-mine" : "",
+                          isRedoTarget || current
+                            ? "draft-board-cell-live"
+                            : hostFocused
+                              ? "draft-board-cell-focus"
+                              : pick
+                                ? "draft-board-cell-filled"
+                                : "draft-board-cell-empty",
+                          isFresh ? "draft-board-cell-fresh" : "",
+                          dimForRedo ? "opacity-40" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        <div className="draft-board-cell-inner">
+                          {canShowRedo && pick ? (
+                            <button
+                              type="button"
+                              className={[
+                                "draft-board-pick-hit",
+                                hostFocused ? "draft-board-pick-hit-on" : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" ")}
+                              aria-label={
+                                hostFocused
+                                  ? "Deselect pick for redo"
+                                  : `Select ${pick.text} for redo`
+                              }
+                              aria-pressed={hostFocused}
+                              onClick={() =>
+                                setHostFocusTurn((t) =>
+                                  t === turn ? null : turn,
+                                )
                               }
                             >
-                              {pick.text}
-                            </span>
-                            {hostFocused && (
                               <span
                                 className={
-                                  adminMode
-                                    ? "draft-board-redo draft-board-redo-admin"
-                                    : "draft-board-redo draft-board-redo-host"
+                                  mine
+                                    ? "draft-board-cell-text"
+                                    : "draft-board-cell-text font-bold"
                                 }
                               >
-                                {adminMode ? "redo" : "↻"}
+                                {pick.text}
                               </span>
-                            )}
-                          </button>
-                        ) : current && !pick ? (
-                          <p className="draft-board-cell-text draft-board-cell-placeholder">
-                            {`Pick ${pass + 1}`}
-                          </p>
-                        ) : (
-                          <p
-                            className={`draft-board-cell-text ${
-                              mine
-                                ? ""
-                                : pick || isRedoTarget
-                                  ? "font-bold"
-                                  : "text-[var(--muted)]"
-                            }`}
-                          >
-                            {pick?.text ?? (isRedoTarget ? "…" : "")}
-                          </p>
-                        )}
-                        {isRedoTarget && (
-                          <span className="draft-board-replacing">
-                            replacing
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+                              {hostFocused && (
+                                <span
+                                  className={
+                                    adminMode
+                                      ? "draft-board-redo draft-board-redo-admin"
+                                      : "draft-board-redo draft-board-redo-host"
+                                  }
+                                >
+                                  {adminMode ? "redo" : "↻"}
+                                </span>
+                              )}
+                            </button>
+                          ) : current && !pick ? (
+                            <p className="draft-board-cell-text draft-board-cell-placeholder">
+                              {`Pick ${pass + 1}`}
+                            </p>
+                          ) : (
+                            <p
+                              className={`draft-board-cell-text ${
+                                mine
+                                  ? ""
+                                  : pick || isRedoTarget
+                                    ? "font-bold"
+                                    : "text-[var(--muted)]"
+                              }`}
+                            >
+                              {pick?.text ?? (isRedoTarget ? "…" : "")}
+                            </p>
+                          )}
+                          {isRedoTarget && (
+                            <span className="draft-board-replacing">
+                              replacing
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

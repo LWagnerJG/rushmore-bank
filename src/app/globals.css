@@ -4789,11 +4789,13 @@ html.dice-your-turn::after {
   --draft-cell-pad-y: 0.4rem;
   --draft-cell-pad-x: 0.55rem;
   --draft-cell-fs: 0.8125rem;
-  --draft-th-h: 1.75rem;
-  --draft-th-pad-y: 0.3rem;
-  --draft-th-fs: 0.75rem;
+  --draft-th-h: 1.4rem;
+  --draft-th-pad-y: 0.2rem;
+  --draft-th-fs: 0.7rem;
   --draft-gap-x: var(--space-2);
   --draft-gap-y: var(--space-1);
+  --draft-name-col-w: 6rem;
+  --draft-avatar-size: 1.35rem;
 }
 
 /* Draft status — body size under the composer; one line, never wraps */
@@ -5095,15 +5097,20 @@ html.party-on .draft-pick-submit {
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.01em;
+  text-align: left;
+}
+.draft-board-name.fit-name,
+.draft-board-name .fit-name-text {
+  text-align: left;
 }
 
-/* 7+ seats: short labels at a shared readable size (no micro FitName). */
+/* Dense seats: short labels at a shared readable size (no micro FitName). */
 .draft-board-name-short {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: var(--draft-th-fs, 0.75rem);
-  text-align: center;
+  font-size: max(0.5625rem, calc(var(--draft-cell-fs, 0.8125rem) - 0.05rem));
+  text-align: left;
 }
 
 .draft-board-table thead th {
@@ -5112,27 +5119,64 @@ html.party-on .draft-pick-submit {
   top: auto;
   z-index: auto;
   text-align: center;
-  /* Quiet label — no bulky tinted bar */
+  /* Quiet category labels — no bulky tinted bar */
   background: transparent;
   color: var(--muted);
   font-weight: 700;
 }
 
-/* Your column — soft warm mark, lighter than a solid bar */
-.draft-board-table thead th.is-you {
+.draft-board-table thead th.draft-board-corner {
+  width: var(--draft-name-col-w, 6rem);
+  max-width: var(--draft-name-col-w, 6rem);
+  padding-inline: 0.15rem;
+}
+
+.draft-board-table thead th.draft-board-cat {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* Player name column (row header) */
+.draft-board-table tbody th.draft-board-player {
+  width: var(--draft-name-col-w, 6rem);
+  max-width: var(--draft-name-col-w, 6rem);
+  text-align: left;
+  vertical-align: middle;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  padding: var(--draft-cell-pad-y, 0.4rem) 0.2rem
+    var(--draft-cell-pad-y, 0.4rem) 0.15rem;
+  height: var(--draft-cell-h, 2.85rem);
+  box-sizing: border-box;
+}
+
+/* Your row — soft warm mark on the name cell */
+.draft-board-table tbody th.draft-board-player.is-you {
   background: color-mix(in srgb, var(--yellow) 20%, transparent);
   color: var(--text);
   font-weight: 800;
+  border-radius: 0.45rem 0 0 0.45rem;
 }
 
-html.party-on .draft-board-table thead th {
-  background: transparent;
-  color: var(--muted);
-}
-
-html.party-on .draft-board-table thead th.is-you {
+html.party-on .draft-board-table tbody th.draft-board-player.is-you {
   background: color-mix(in srgb, var(--mint) 28%, transparent);
   color: var(--text);
+}
+
+.draft-board-avatar {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.draft-board-name-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.05rem;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 /* Own picks: one solid tint only — no stacked bold / badge / extra color */
@@ -5172,22 +5216,26 @@ html.party-on .draft-board-cell-mine {
   text-align: center;
 }
 
-.draft-board-density-fit th,
-.draft-board-density-cozy th,
-.draft-board-density-snug th,
-.draft-board-density-dense th {
-  height: var(--draft-th-h, 1.75rem);
-  padding: var(--draft-th-pad-y, 0.3rem) var(--draft-cell-pad-x, 0.5rem)
-    calc(var(--draft-th-pad-y, 0.3rem) * 0.5);
-  font-size: var(--draft-th-fs, 0.75rem);
+.draft-board-density-fit thead th,
+.draft-board-density-cozy thead th,
+.draft-board-density-snug thead th,
+.draft-board-density-dense thead th {
+  height: var(--draft-th-h, 1.4rem);
+  padding: var(--draft-th-pad-y, 0.2rem) var(--draft-cell-pad-x, 0.5rem)
+    calc(var(--draft-th-pad-y, 0.2rem) * 0.5);
+  font-size: var(--draft-th-fs, 0.7rem);
   box-sizing: border-box;
 }
 
 .draft-board-density-fit td,
 .draft-board-density-cozy td,
 .draft-board-density-snug td,
-.draft-board-density-dense td {
-  /* Compact rows — CSS vars shrink under keyboard / many seats */
+.draft-board-density-dense td,
+.draft-board-density-fit tbody th.draft-board-player,
+.draft-board-density-cozy tbody th.draft-board-player,
+.draft-board-density-snug tbody th.draft-board-player,
+.draft-board-density-dense tbody th.draft-board-player {
+  /* Compact player rows — CSS vars shrink under keyboard / many seats */
   height: var(--draft-cell-h, 2.85rem);
   min-height: 0;
   max-height: var(--draft-cell-h, 2.85rem);
@@ -5195,6 +5243,13 @@ html.party-on .draft-board-cell-mine {
   font-size: var(--draft-cell-fs, 0.8125rem);
   vertical-align: middle;
   box-sizing: border-box;
+}
+
+.draft-board-density-fit tbody th.draft-board-player,
+.draft-board-density-cozy tbody th.draft-board-player,
+.draft-board-density-snug tbody th.draft-board-player,
+.draft-board-density-dense tbody th.draft-board-player {
+  padding-inline: 0.15rem 0.25rem;
 }
 
 .draft-board-density-snug .draft-board-you-label,
@@ -5207,23 +5262,26 @@ html.party-on .draft-board-cell-mine {
   box-shadow: none;
 }
 
-/* Active column: quiet wash on body cells only — headers stay light */
-.draft-board-col-active {
+/* Active player row: quiet wash on pick cells + stronger name mark */
+.draft-board-row-active {
   background: transparent;
 }
-.draft-board-table tbody td.draft-board-col-active:not(.draft-board-cell-live):not(
-    .draft-board-cell-mine
-  ) {
+.draft-board-table tbody tr.draft-board-row-active td.draft-board-row-cell-active:not(
+    .draft-board-cell-live
+  ):not(.draft-board-cell-mine) {
   background: color-mix(in srgb, var(--yellow) 10%, transparent);
 }
 
-.draft-board-table thead th.draft-board-col-active {
+.draft-board-table tbody tr.draft-board-row-active th.draft-board-player {
   background: color-mix(in srgb, var(--yellow) 16%, transparent);
   color: var(--text);
   box-shadow: none;
 }
 
-.draft-board-table thead th.is-you.draft-board-col-active {
+.draft-board-table
+  tbody
+  tr.draft-board-row-active
+  th.draft-board-player.is-you {
   background: color-mix(in srgb, var(--yellow) 26%, transparent);
 }
 
@@ -5305,8 +5363,8 @@ html.party-on .draft-board-cell-mine {
   max-width: 100%;
   max-height: 100%;
   min-width: 0;
-  /* Narrow columns: step type down a notch from the fit var. */
-  font-size: max(0.5625rem, calc(var(--draft-cell-fs, 0.8125rem) - 0.05rem));
+  /* Row layout gives wider pick cells — keep type close to the fit var. */
+  font-size: var(--draft-cell-fs, 0.8125rem);
 }
 
 /* Quiet last-pick beat — soft mint ring, no banner / pop */
@@ -5997,7 +6055,7 @@ html.settings-sheet-open body {
   outline-offset: 2px;
   border-radius: 0.45rem;
 }
-.draft-board-col-host-skip .draft-board-name-wrap {
+.draft-board-row-host-skip .draft-board-name-wrap {
   cursor: pointer;
 }
 .dice-host-away-target {
@@ -6079,13 +6137,14 @@ html.settings-sheet-open body {
 
 .draft-board-name-wrap {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.12rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
   min-width: 0;
+  width: 100%;
 }
-/* Dim the away column with a wash — keep the name fully opaque for contrast */
-.draft-board-col-away .draft-board-name-wrap {
+/* Dim the away row name with a wash — keep the name fully opaque for contrast */
+.draft-board-row-away .draft-board-name-wrap {
   border-radius: 0.45rem;
   background: color-mix(in srgb, var(--muted) 10%, transparent);
   padding: 0.1rem 0.15rem 0.15rem;

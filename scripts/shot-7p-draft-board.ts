@@ -1,10 +1,11 @@
 /**
- * Capture the draft board at 7 / 8 / 10 players, iPhone sizes, keyboard closed + open.
+ * Capture the row-per-player draft board at N players, iPhone sizes,
+ * keyboard closed + open.
  *
  *   BASE_URL=http://127.0.0.1:3000 PARTY_HOST=127.0.0.1:8787 \
  *     npx tsx scripts/shot-7p-draft-board.ts
  *
- * Optional: SEATS=7,8,10  ONLY=390x844
+ * Optional: SEATS=4,7,10  ONLY=390x844
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -44,7 +45,7 @@ const PROFILES = (() => {
 
 const SEAT_COUNTS = (() => {
   const raw = process.env.SEATS?.trim();
-  if (!raw) return [7, 8, 10];
+  if (!raw) return [4, 7, 10];
   return raw
     .split(",")
     .map((s) => Number(s.trim()))
@@ -153,9 +154,15 @@ async function layoutReport(page: Page) {
     const shellBox = shell ? shell.getBoundingClientRect() : null;
     const vh = window.innerHeight;
     const vw = window.innerWidth;
-    const lastCol = board
-      ? board.querySelector("thead th:last-child")?.getBoundingClientRect()
+    const lastCat = board
+      ? board.querySelector("thead th.draft-board-cat:last-child")?.getBoundingClientRect()
       : null;
+    const playerRows = board
+      ? board.querySelectorAll("tbody tr").length
+      : 0;
+    const rowActive = board
+      ? !!board.querySelector("tbody tr.draft-board-row-active")
+      : false;
     return {
       vw,
       vh,
@@ -165,7 +172,9 @@ async function layoutReport(page: Page) {
       boardFitsViewport: boardBox
         ? boardBox.bottom <= vh + 1 && boardBox.right <= vw + 1
         : false,
-      lastColFits: lastCol ? lastCol.right <= vw - 1 : false,
+      lastColFits: lastCat ? lastCat.right <= vw - 1 : false,
+      playerRows,
+      rowActive,
       board: boardBox
         ? {
             top: Math.round(boardBox.top),
@@ -207,6 +216,7 @@ async function layoutReport(page: Page) {
       names,
       cellTexts,
       playerCount: names.length,
+      playerRows,
       filledCells: cellTexts.filter((c) => c.text && !/^Pick \\d/.test(c.text)).length,
       emptyCells: cellTexts.filter((c) => /^Pick \\d/.test(c.text) || !c.text).length,
       midWordRisk: cellTexts.some((c) =>
@@ -377,6 +387,8 @@ async function main() {
               filled: (closed as { filledCells?: number }).filledCells,
               boardFits: (closed as { boardFitsViewport?: boolean }).boardFitsViewport,
               lastColFits: (closed as { lastColFits?: boolean }).lastColFits,
+              playerRows: (closed as { playerRows?: number }).playerRows,
+              rowActive: (closed as { rowActive?: boolean }).rowActive,
               midWordRisk: (closed as { midWordRisk?: boolean }).midWordRisk,
               boardH: (closed as { board?: { h?: number } }).board?.h,
               scrollY: (closed as { scrollY?: number }).scrollY,

@@ -34,10 +34,10 @@ export function totalDraftPicks(n: number): number {
 }
 
 /**
- * Stable unique column seats for the draft board: one column per seat, rotated
- * by starterOffset so the first drafter of this round is always leftmost.
- * Never derive columns from a snake `draftOrder` prefix — that prefix repeats
- * seats on reverse passes and duplicates headers when seatOrder grows mid-draft
+ * Stable unique row seats for the draft board: one row per seat, rotated
+ * by starterOffset so the first drafter of this round is always topmost.
+ * Never derive rows from a snake `draftOrder` prefix — that prefix repeats
+ * seats on reverse passes and duplicates rows when seatOrder grows mid-draft
  * (admin add-bots) without a matching draftOrder.
  */
 export function draftBoardSeats(
