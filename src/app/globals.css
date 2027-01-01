@@ -469,6 +469,20 @@ html.party-on body::before {
   align-items: flex-start;
 }
 
+/* Dice phase — quiet Round X of N in the header middle (never loud). */
+.room-chrome-round {
+  margin: 0;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--muted) 88%, transparent);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
 .room-chrome-phase {
   display: inline-flex;
   align-items: center;
@@ -929,6 +943,79 @@ html.party-on .btn-primary[aria-disabled="true"] {
   content: none;
 }
 
+/*
+ * Waiting-on-you pulse — breathe on a ::after halo only.
+ * The button/card box stays transform-static so Playwright (and taps) see a
+ * stable hit target; glow is opacity + scale on the pseudo-element.
+ */
+@keyframes coral-waiting-glow {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1.06);
+  }
+}
+
+.btn-waiting-pulse {
+  /* Static ring — never animate transform on the control itself. */
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 34%, transparent);
+}
+.btn-waiting-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--coral) 42%, transparent);
+  opacity: 0.22;
+  animation: coral-waiting-glow 1.75s ease-in-out infinite;
+  pointer-events: none;
+}
+.btn-waiting-pulse:active::after {
+  animation: none;
+  opacity: 0.18;
+}
+/* Call sites drop the class when done/disabled; belt-and-suspenders: */
+.btn-waiting-pulse.btn-done,
+.btn-waiting-pulse.btn-done::after {
+  box-shadow: none;
+  animation: none;
+  content: none;
+}
+
+.rushmore-card-waiting-pulse {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 28%, transparent);
+}
+.rushmore-card-waiting-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--coral) 32%, transparent);
+  opacity: 0.2;
+  animation: coral-waiting-glow 1.75s ease-in-out infinite;
+  pointer-events: none;
+}
+.rushmore-card-waiting-pulse.rushmore-card-selected,
+.rushmore-card-waiting-pulse.rushmore-card-disabled,
+.rushmore-card-waiting-pulse.rushmore-card-selected::after,
+.rushmore-card-waiting-pulse.rushmore-card-disabled::after {
+  box-shadow: none;
+  animation: none;
+  content: none;
+}
+
 .rushmore-card-your-turn {
   position: relative;
   overflow: hidden;
@@ -970,10 +1057,12 @@ html.party-on .btn-primary[aria-disabled="true"] {
 @media (prefers-reduced-motion: reduce) {
   .btn-your-turn::before,
   .rushmore-card-your-turn::before,
-  .bean-dice-tray-armed::before {
-    animation: none;
+  .bean-dice-tray-armed::before,
+  .btn-waiting-pulse::after,
+  .rushmore-card-waiting-pulse::after {
+    animation: none !important;
     transform: none;
-    opacity: 1;
+    content: none;
   }
 }
 
@@ -1741,42 +1830,10 @@ html.party-on .brand-shimmer {
   color: var(--text);
 }
 
-/* Draft-complete “Everyone’s in!” beat before voting */
+/* Legacy review skim helpers (reviewSeconds > 0). Short hold stays on DraftBoard. */
 .draft-all-in-banner {
   text-align: center;
   padding: 0.35rem 0 0.15rem;
-}
-.draft-all-in-kicker {
-  margin: 0;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.draft-last-pick {
-  margin: 0.45rem 0 0.35rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 0.95rem;
-  background: color-mix(in srgb, var(--mint) 34%, #fff);
-  border: 1.5px solid color-mix(in srgb, var(--mint) 55%, transparent);
-  animation: draft-all-in-pop 420ms ease-out both;
-}
-.draft-last-pick-who {
-  margin: 0;
-  font-weight: 800;
-  color: var(--muted);
-}
-.draft-last-pick-text {
-  margin: 0.15rem 0 0;
-  font-size: clamp(1.35rem, 5.5vw, 1.85rem);
-  line-height: 1.15;
-  color: var(--text);
-  word-break: break-word;
-}
-.draft-all-in-title {
-  margin: 0.15rem 0 0.25rem;
-  color: var(--text);
-  animation: draft-all-in-pop 420ms ease-out both;
 }
 .rushmore-card-fresh {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--mint) 70%, var(--text));
@@ -1793,11 +1850,6 @@ html.party-on .brand-shimmer {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .draft-all-in-title {
-    animation: none;
   }
 }
 
@@ -4683,12 +4735,36 @@ html.dice-your-turn::after {
   flex: 0 0 auto;
   width: 100%;
 }
+.draft-panel-hold {
+  /* Quiet last-pick beat: board only — tighter gap, no composer. */
+  gap: var(--space-3);
+}
+.draft-hold-skip {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0.35rem 0;
+  background: none;
+  border: 0;
+  min-height: var(--tap-min);
+  font-size: var(--text-meta);
+  letter-spacing: 0.01em;
+}
 .draft-board {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   flex: 0 0 auto;
   width: 100%;
+  /* Fit vars from computeDraftBoardFit — shrink under keyboard / many seats. */
+  --draft-cell-h: 2.85rem;
+  --draft-cell-pad-y: 0.4rem;
+  --draft-cell-pad-x: 0.55rem;
+  --draft-cell-fs: 0.8125rem;
+  --draft-th-h: 1.75rem;
+  --draft-th-pad-y: 0.3rem;
+  --draft-th-fs: 0.75rem;
+  --draft-gap-x: var(--space-2);
+  --draft-gap-y: var(--space-1);
 }
 
 /* Draft status — body size under the composer; one line, never wraps */
@@ -4713,11 +4789,15 @@ html.dice-your-turn::after {
 
 /* Composer: no outer card — one soft pill holds the field + Lock in. */
 .draft-composer {
+  /* Pin above the board / keyboard so Lock in never scrolls away. */
+  position: sticky;
+  top: 0;
+  z-index: 5;
   flex: 0 0 auto;
   width: 100%;
   border-radius: 0;
-  background: transparent;
-  padding: 0;
+  background: var(--bg);
+  padding: 0 0 0.15rem;
   border: none;
   box-shadow: none;
 }
@@ -4911,11 +4991,10 @@ html.party-on .draft-pick-submit {
   text-decoration: line-through;
 }
 
-/* Draft board — denser columns as the table grows; flat, no shadow bands */
+/* Draft board — always fully visible (no scroll); flat, no shadow bands */
 .draft-board-scroll {
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  overflow: hidden;
+  overscroll-behavior: none;
   border-radius: 0;
   background: transparent;
   border: none;
@@ -4923,33 +5002,30 @@ html.party-on .draft-pick-submit {
   filter: none;
   width: 100%;
   max-height: none;
-}
-
-/* 2–5 players: full board visible — natural height, no stretch */
-.draft-board-scroll-fit {
   flex: 0 0 auto;
-  overflow-x: hidden;
-  overflow-y: visible;
 }
 
+.draft-board-scroll-fit,
 .draft-board-scroll-snug,
 .draft-board-scroll-dense {
   flex: 0 0 auto;
-  max-height: min(50vh, 22rem);
+  overflow: hidden;
+  max-height: none;
 }
 
 .draft-board-table {
   /*
    * Grow past the scrollport by one border-spacing on each side, then pull
    * back with negative margin so outer cell edges share --page-pad-x with
-   * the composer. Inline width on .draft-board-density-fit must match.
+   * the composer. Inline width must match. Always phone-width (no minWidth).
    */
   width: calc(100% + 2 * var(--space-2));
   margin-inline: calc(-1 * var(--space-2));
   table-layout: fixed;
   border-collapse: separate;
-  /* Tighter row rhythm for compact ~44–48px tiles */
-  border-spacing: var(--space-2) var(--space-1);
+  /* Fit vars shrink under keyboard / many seats */
+  border-spacing: var(--draft-gap-x, var(--space-2))
+    var(--draft-gap-y, var(--space-1));
   text-align: left;
 }
 
@@ -5058,81 +5134,33 @@ html.party-on .draft-board-cell-mine {
 }
 
 .draft-board-density-fit th,
-.draft-board-density-cozy th {
-  padding: 0.3rem 0.5rem 0.15rem;
-  font-size: 0.75rem;
-}
-
-/* Dynamic name gutters when few seats share the phone width */
-.draft-board-scroll-fit[data-seats="2"] .draft-board-density-fit th,
-.draft-board-scroll-fit[data-seats="3"] .draft-board-density-fit th {
-  padding: 0.35rem 0.65rem 0.2rem;
-  font-size: 0.8125rem;
-}
-
-.draft-board-scroll-fit[data-seats="2"] .draft-board-name,
-.draft-board-scroll-fit[data-seats="3"] .draft-board-name {
-  margin-inline: 0;
-}
-
-.draft-board-scroll-fit[data-seats="2"] .draft-board-density-fit td,
-.draft-board-scroll-fit[data-seats="3"] .draft-board-density-fit td {
-  padding: 0.4rem 0.65rem;
+.draft-board-density-cozy th,
+.draft-board-density-snug th,
+.draft-board-density-dense th {
+  height: var(--draft-th-h, 1.75rem);
+  padding: var(--draft-th-pad-y, 0.3rem) var(--draft-cell-pad-x, 0.5rem)
+    calc(var(--draft-th-pad-y, 0.3rem) * 0.5);
+  font-size: var(--draft-th-fs, 0.75rem);
+  box-sizing: border-box;
 }
 
 .draft-board-density-fit td,
-.draft-board-density-cozy td {
-  /* Compact rows — comfortable but tight (~44–48px) */
-  height: 2.85rem;
-  min-height: 2.75rem;
-  max-height: 3rem;
-  padding: 0.4rem 0.55rem;
-  font-size: 0.8125rem;
-  vertical-align: middle;
-}
-
-.draft-board-density-fit .draft-board-cell-text {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  hyphens: auto;
-}
-
-.draft-board-density-snug th {
-  padding: 0.28rem 0.4rem 0.12rem;
-  font-size: 0.7rem;
-}
-
-.draft-board-density-snug td {
-  height: 2.75rem;
-  min-height: 2.65rem;
-  max-height: 2.9rem;
-  padding: 0.35rem 0.4rem;
-  font-size: 0.75rem;
-  vertical-align: middle;
-}
-
-.draft-board-density-snug .draft-board-you-label {
-  font-size: 0.52rem;
-  text-align: center;
-}
-
-.draft-board-density-dense th {
-  padding: 0.22rem 0.28rem 0.1rem;
-  font-size: 0.62rem;
-}
-
+.draft-board-density-cozy td,
+.draft-board-density-snug td,
 .draft-board-density-dense td {
-  height: 2.65rem;
-  min-height: 2.55rem;
-  max-height: 2.8rem;
-  padding: 0.3rem 0.32rem;
-  font-size: 0.68rem;
-  line-height: 1.2;
+  /* Compact rows — CSS vars shrink under keyboard / many seats */
+  height: var(--draft-cell-h, 2.85rem);
+  min-height: 0;
+  max-height: var(--draft-cell-h, 2.85rem);
+  padding: var(--draft-cell-pad-y, 0.4rem) var(--draft-cell-pad-x, 0.55rem);
+  font-size: var(--draft-cell-fs, 0.8125rem);
   vertical-align: middle;
+  box-sizing: border-box;
 }
 
+.draft-board-density-snug .draft-board-you-label,
 .draft-board-density-dense .draft-board-you-label {
-  font-size: 0.48rem;
+  font-size: 0.5rem;
   text-align: center;
 }
 
@@ -5218,12 +5246,27 @@ html.party-on .draft-board-cell-mine {
 }
 
 .draft-board-cell-text {
+  /* Prefer ellipsis over growing the row when tiles shrink for the keyboard. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
   word-break: break-word;
-  line-height: 1.3;
+  line-height: 1.25;
   flex: 1 1 auto;
   margin: 0;
   width: 100%;
+  max-height: 100%;
+}
+
+/* Quiet last-pick beat — soft mint ring, no banner / pop */
+.draft-board-cell-fresh {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--mint) 62%, transparent);
+}
+.draft-board-cell-fresh.draft-board-cell-mine {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--mint) 78%, var(--text));
 }
 
 /* Host/admin: affordance only on the selected cell — never a REDO wall */

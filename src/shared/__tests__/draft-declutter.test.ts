@@ -27,7 +27,9 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
     expect(draft).not.toMatch(/className="field draft-pick-input"/);
     const composer = rule(".draft-composer");
     expect(composer).toMatch(/box-shadow:\s*none/);
-    expect(composer).toMatch(/background:\s*transparent/);
+    // Cream fill while sticky so Lock in stays readable over the board.
+    expect(composer).toMatch(/background:\s*var\(--bg\)/);
+    expect(composer).toMatch(/position:\s*sticky/);
     expect(composer).toMatch(/border:\s*none/);
     const row = rule(".draft-composer-row");
     expect(row).toMatch(/border-radius:\s*999px/);
@@ -78,15 +80,14 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
     expect(panel).not.toMatch(/min-height:\s*100%/);
     const boardRule = rule(".draft-board");
     expect(boardRule).toMatch(/flex:\s*0 0 auto/);
-    const fitTd = rule(".draft-board-density-fit td,\n.draft-board-density-cozy td");
-    // Compact ~44–48px tiles
+    // Compact ~44–48px tiles via fit CSS vars (fallback 2.85rem)
+    expect(css).toMatch(/--draft-cell-h:\s*2\.85rem/);
     expect(css).toMatch(
-      /\.draft-board-density-fit td,\s*\n\.draft-board-density-cozy td\s*\{[\s\S]*?height:\s*2\.85rem/,
+      /height:\s*var\(--draft-cell-h,\s*2\.85rem\)/,
     );
     expect(css).not.toMatch(
       /\.draft-board-scroll-fit \.draft-board-density-fit tbody tr\s*\{[\s\S]*?height:\s*25%/,
     );
-    void fitTd;
     const table = rule(".draft-board-table");
     expect(table).toMatch(/width:\s*calc\(\s*100% \+ 2 \* var\(--space-2\)\s*\)/);
     expect(table).toMatch(/margin-inline:\s*calc\(\s*-1 \* var\(--space-2\)\s*\)/);
@@ -98,6 +99,14 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
     expect(you).toMatch(/color-mix/);
     const empty = rule(".draft-board-cell-empty");
     expect(empty).toMatch(/0\.32/);
+  });
+
+  it("never scrolls the draft board — overflow hidden, no max-height trap", () => {
+    const scroll = rule(".draft-board-scroll");
+    expect(scroll).toMatch(/overflow:\s*hidden/);
+    expect(css).not.toMatch(
+      /\.draft-board-scroll-snug,\s*\n\.draft-board-scroll-dense\s*\{[\s\S]*?max-height:\s*min\(50vh/,
+    );
   });
 
   it("preserves #148 keyboard contracts on the composer row", () => {
@@ -119,7 +128,7 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
     expect(css).not.toMatch(/draft-turn-line-quiet/);
     const turn = rule(".draft-turn-line");
     expect(turn).not.toMatch(/min-height:/);
-    // Draft chrome breathes under the topic hero
-    expect(room).toMatch(/drafting \? "pb-\[var\(--space-4\)\]"/);
+    // Draft chrome (incl. quiet REVIEW hold) breathes under the topic hero
+    expect(room).toMatch(/draftBoardVisible \? "pb-\[var\(--space-4\)\]"/);
   });
 });

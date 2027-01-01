@@ -11,6 +11,18 @@ const reviewPanel = readFileSync(
   resolve(__dirname, "../../components/ReviewPanel.tsx"),
   "utf8",
 );
+const draftPanel = readFileSync(
+  resolve(__dirname, "../../components/DraftPanel.tsx"),
+  "utf8",
+);
+const draftBoard = readFileSync(
+  resolve(__dirname, "../../components/DraftBoard.tsx"),
+  "utf8",
+);
+const room = readFileSync(
+  resolve(__dirname, "../../components/RoomClient.tsx"),
+  "utf8",
+);
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
 const rulesSrc = readFileSync(resolve(__dirname, "../rules.ts"), "utf8");
 
@@ -150,18 +162,21 @@ describe("draft-complete hold before voting", () => {
     expect(server.state.phase).toBe("VOTING_AND_JUDGING");
   });
 
-  it("shows Everyone’s in! on the short REVIEW beat", () => {
-    expect(reviewPanel).toMatch(/Everyone&apos;s in!|Everyone's in!/);
-    expect(reviewPanel).toMatch(/draft-all-in/);
+  it("keeps everyone on the draft board for the quiet REVIEW hold", () => {
+    expect(room).toMatch(/RULES\.reviewSeconds <= 0/);
+    expect(room).toMatch(/case "REVIEW":/);
+    expect(draftPanel).toMatch(/quietHold/);
+    expect(draftPanel).toMatch(/highlightLastPick=\{quietHold\}/);
+    expect(draftPanel).not.toMatch(/Everyone&apos;s in!|Everyone's in!/);
     expect(reviewPanel).toMatch(/draftCompleteHoldMs|reviewSeconds/);
-    expect(css).toMatch(/\.draft-all-in-title/);
-    expect(css).toMatch(/draft-all-in-pop/);
+    expect(rulesSrc).toMatch(/Quiet pause after the last draft lock-in/);
   });
 
-  it("callouts the last lock-in so every client sees what just landed", () => {
-    expect(reviewPanel).toMatch(/draft-last-pick/);
-    expect(reviewPanel).toMatch(/locked in/);
-    expect(reviewPanel).toMatch(/highlightTurnIndex/);
-    expect(css).toMatch(/\.draft-last-pick-text/);
+  it("marks the just-filled cell softly — no banner / overlay / toast", () => {
+    expect(draftBoard).toMatch(/draft-board-cell-fresh/);
+    expect(draftBoard).toMatch(/highlightLastPick/);
+    expect(css).toMatch(/\.draft-board-cell-fresh/);
+    expect(css).not.toMatch(/\.draft-last-pick-text/);
+    expect(css).not.toMatch(/\.draft-all-in-title/);
   });
 });

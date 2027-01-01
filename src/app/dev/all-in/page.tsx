@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Local “Everyone’s in!” draft-complete beat lab.
+ * Local quiet draft-complete hold lab (filled board + soft last-pick mark).
  * Not linked from prod nav.
  */
 import Link from "next/link";
-import { ReviewPanel } from "@/components/ReviewPanel";
+import { DraftPanel } from "@/components/DraftPanel";
 import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 
 const YOU_ID = "you";
@@ -33,6 +33,8 @@ const players: Player[] = [
   player("p2", "Sam", 1),
   player("p3", "Alex", 2),
 ];
+
+const draftOrder = [0, 1, 2, 2, 1, 0, 0, 1, 2, 2, 1, 0];
 
 const state: PublicRoomState = {
   code: "ALL1",
@@ -63,7 +65,7 @@ const state: PublicRoomState = {
   seatOrder: players.map((p) => p.id),
   starterOffset: 0,
   draftCursor: 12,
-  draftOrder: [],
+  draftOrder,
   picks: [
     { playerId: YOU_ID, text: "Pepperoni", pickIndex: 0, turnIndex: 0 },
     { playerId: "p2", text: "Mushroom", pickIndex: 0, turnIndex: 1 },
@@ -141,9 +143,9 @@ export default function AllInLabPage() {
   return (
     <main className="app-shell mx-auto flex max-w-md flex-col gap-4 px-4 py-6">
       <div className="lab-chrome stack-sm">
-        <p className="type-meta text-[var(--muted)]">Dev · all-in beat</p>
+        <p className="type-meta text-[var(--muted)]">Dev · quiet draft hold</p>
       </div>
-      <ReviewPanel state={state} you={you} send={send} />
+      <DraftPanel state={state} you={you} youId={YOU_ID} send={send} />
       <Link href="/" className="lab-chrome type-meta text-[var(--muted)]">
         ← Home
       </Link>

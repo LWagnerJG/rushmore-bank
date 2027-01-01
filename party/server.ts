@@ -2504,7 +2504,7 @@ export class QuarryServer extends Server<Env> {
     ) {
       return;
     }
-    // Short “Everyone’s in!” beat (or legacy skim when reviewSeconds > 0),
+    // Quiet draft-complete hold (or legacy skim when reviewSeconds > 0),
     // then phase alarm → beginVoting. Server-authoritative so all clients
     // advance together; does not depend on the last picker staying connected.
     const holdMs =
@@ -4335,7 +4335,7 @@ export class QuarryServer extends Server<Env> {
         await this.startPickClock();
         break;
       case "REVIEW":
-        // Admin jump: land on the draft-complete hold (Everyone’s in!).
+        // Admin jump: land on the quiet draft-complete hold.
         await this.adminEnsureTopic();
         await this.adminFillPicks();
         this.state.phase = "DRAFT";
