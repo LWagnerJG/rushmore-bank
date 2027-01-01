@@ -28,6 +28,8 @@ import {
 } from "@/shared/draft-board-fit";
 import {
   applyDraftBoardFitVars,
+  applyKeyboardHeightFit,
+  clampFitHeightToAvailable,
   draftBoardFitStyleOrBase,
   fitNearlyEqual,
   initialDraftBoardFit,
@@ -111,6 +113,8 @@ export const DraftBoard = memo(function DraftBoard({
   const measureRef = useRef<HTMLDivElement | null>(null);
   const displayedFitRef = useRef<DraftBoardFit>(initialDraftBoardFit(seats.length));
   const targetFitRef = useRef<DraftBoardFit>(displayedFitRef.current);
+  /** Roomy type/name chrome — frozen while the keyboard compresses height. */
+  const chromeFitRef = useRef<DraftBoardFit>(displayedFitRef.current);
   const [bootFit] = useState(() => displayedFitRef.current);
 
   const freshTurn =
@@ -156,6 +160,10 @@ export const DraftBoard = memo(function DraftBoard({
 
     let raf = 0;
     let running = false;
+    // Seat-count changes reset chrome so dense boards don't inherit tall type.
+    chromeFitRef.current = initialDraftBoardFit(seats.length);
+    displayedFitRef.current = chromeFitRef.current;
+    targetFitRef.current = chromeFitRef.current;
 
     const paint = (fit: DraftBoardFit) => {
       displayedFitRef.current = fit;
@@ -174,11 +182,27 @@ export const DraftBoard = memo(function DraftBoard({
         visualViewportOffsetTop: window.visualViewport?.offsetTop,
         virtualKeyboardHeight: readVirtualKeyboardHeightPx(vk),
       });
-      return computeDraftBoardFit({
+      const measured = computeDraftBoardFit({
         availableHeight: available,
         seatCount: seats.length,
         picksPerPlayer: RULES.picksPerPlayer,
       });
+      // Refresh locked chrome only when the viewport is roomy enough that the
+      // measured fit isn't height-starved (cellH at/above densified comfort).
+      // While the keyboard eats height, keep type + nameCol from chrome so
+      // glyphs don't reflow and "Maximi" doesn't become "Maxi…".
+      const chrome = chromeFitRef.current;
+      let next: DraftBoardFit;
+      if (
+        measured.cellH + 0.5 >= chrome.cellH ||
+        measured.nameColW + 0.5 >= chrome.nameColW
+      ) {
+        chromeFitRef.current = measured;
+        next = measured;
+      } else {
+        next = applyKeyboardHeightFit(chromeFitRef.current, measured);
+      }
+      return clampFitHeightToAvailable(next, seats.length, available);
     };
 
     const tick = () => {
@@ -206,6 +230,14 @@ export const DraftBoard = memo(function DraftBoard({
           raf = 0;
         }
         return;
+      }
+      // Keyboard opening: apply this visualViewport frame immediately so the
+      // board tracks the slide 1:1 (no one-frame lag that clips the last row).
+      if (
+        targetFitRef.current.cellH <
+        displayedFitRef.current.cellH - 0.08
+      ) {
+        paint(targetFitRef.current);
       }
       if (!running) {
         running = true;

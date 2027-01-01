@@ -4,17 +4,27 @@
  * Writes CSS vars directly (no React re-render per frame). Follows
  * visualViewport resize/scroll; also VirtualKeyboard geometrychange when
  * the browser exposes it. prefers-reduced-motion snaps immediately.
+ *
+ * While the keyboard moves, only vertical metrics change (row height, Y
+ * padding, gaps, header budget). Type size, name column width, and avatar
+ * size stay locked to the roomy chrome so glyphs never scaleY-squish and
+ * name truncation does not change mid-slide.
  */
 
 import {
   computeDraftBoardFit,
   DRAFT_BOARD_FIT_BASE,
+  DRAFT_BOARD_FIT_FLOOR,
+  draftBoardFitHeight,
   draftBoardFitStyle,
   type DraftBoardFit,
 } from "./draft-board-fit";
 
-/** Per-frame blend toward the viewport target (~60fps). High = snappy track. */
-export const DRAFT_FIT_FOLLOW = 0.58;
+/**
+ * Per-frame blend when easing into leftover space (keyboard closing).
+ * Opening tracks the live viewport 1:1 (see stepDraftBoardFitDisplay).
+ */
+export const DRAFT_FIT_FOLLOW = 0.72;
 
 /** Stop the rAF loop once every field is this close to target. */
 export const DRAFT_FIT_EPS = 0.08;
@@ -66,6 +76,69 @@ export function lerpDraftBoardFit(
   };
 }
 
+/**
+ * Take vertical budget from `measured`. Keep name-column width from `chrome`
+ * so truncation stays put. Type + avatar may shrink uniformly with row height
+ * (never scaleY) so glyphs keep their proportions inside short rows.
+ */
+export function applyKeyboardHeightFit(
+  chrome: DraftBoardFit,
+  measured: DraftBoardFit,
+): DraftBoardFit {
+  const cellH = measured.cellH;
+  // Square avatar that fits the row — width === height, no vertical squash.
+  const avatarSize = Math.max(
+    10,
+    Math.min(chrome.avatarSize, Math.floor(Math.max(10, cellH - 2))),
+  );
+  // Uniform type shrink only when the row is shorter than the chrome type needs.
+  const maxFs = Math.max(
+    DRAFT_BOARD_FIT_FLOOR.cellFs,
+    Math.min(chrome.cellFs, cellH / 1.3),
+  );
+  return {
+    cellH,
+    cellPadY: measured.cellPadY,
+    gapY: measured.gapY,
+    thH: measured.thH,
+    thPadY: measured.thPadY,
+    cellFs: maxFs,
+    thFs: Math.min(chrome.thFs, Math.max(DRAFT_BOARD_FIT_FLOOR.thFs, maxFs)),
+    cellPadX: chrome.cellPadX,
+    gapX: chrome.gapX,
+    nameColW: chrome.nameColW,
+    avatarSize,
+  };
+}
+
+/**
+ * After chrome-lock, pull cellH down if the board would still exceed the
+ * visible budget (border-spacing / rounding / mid-frame lag).
+ */
+export function clampFitHeightToAvailable(
+  fit: DraftBoardFit,
+  seatCount: number,
+  availableHeight: number,
+): DraftBoardFit {
+  const seats = Math.max(1, Math.floor(seatCount));
+  const avail = availableHeight;
+  if (!(typeof avail === "number") || !Number.isFinite(avail) || avail <= 0) {
+    return fit;
+  }
+  let next = { ...fit };
+  for (let i = 0; i < 24; i++) {
+    if (draftBoardFitHeight(next, seats) <= avail) return next;
+    next = {
+      ...next,
+      cellH: Math.max(
+        DRAFT_BOARD_FIT_FLOOR.cellH,
+        Math.floor((next.cellH - 0.5) * 10) / 10,
+      ),
+    };
+  }
+  return next;
+}
+
 export function fitNearlyEqual(
   a: DraftBoardFit,
   b: DraftBoardFit,
@@ -88,11 +161,12 @@ export function fitNearlyEqual(
 
 /**
  * One animation frame of displayed → target.
- * Reduced motion (or identical values) snaps; otherwise exponential follow.
  *
- * While the keyboard is opening (target shorter than displayed), vertical
- * metrics never lag *above* the target — that would clip the bottom rows.
- * Expanding (keyboard closing) may ease up into leftover space.
+ * Keyboard opening (target shorter): snap vertical metrics to the live
+ * viewport target so each visualViewport frame is followed 1:1 — smoothness
+ * comes from the keyboard slide itself, not a lagging tween that would clip.
+ * Keyboard closing (target taller): ease vertical metrics up.
+ * Type / name chrome should already be locked equal on both sides.
  */
 export function stepDraftBoardFitDisplay(
   displayed: DraftBoardFit,
@@ -104,20 +178,23 @@ export function stepDraftBoardFitDisplay(
   if (opts.reducedMotion || fitNearlyEqual(displayed, target)) {
     return { ...target };
   }
+
+  // Opening / compressing with the keyboard — track this frame's target.
+  if (target.cellH < displayed.cellH - DRAFT_FIT_EPS) {
+    return { ...target };
+  }
+
+  // Closing — ease into leftover height.
   const follow = opts.follow ?? DRAFT_FIT_FOLLOW;
   const lerped = lerpDraftBoardFit(displayed, target, follow);
-  if (target.cellH < displayed.cellH - DRAFT_FIT_EPS) {
-    // Compressing with the keyboard — stay at or below the live target.
-    return {
-      ...lerped,
-      cellH: Math.min(lerped.cellH, target.cellH),
-      gapY: Math.min(lerped.gapY, target.gapY),
-      thH: Math.min(lerped.thH, target.thH),
-      cellPadY: Math.min(lerped.cellPadY, target.cellPadY),
-      cellFs: Math.min(lerped.cellFs, target.cellFs),
-    };
-  }
-  return lerped;
+  return {
+    ...target,
+    cellH: lerped.cellH,
+    cellPadY: lerped.cellPadY,
+    gapY: lerped.gapY,
+    thH: lerped.thH,
+    thPadY: lerped.thPadY,
+  };
 }
 
 /** Safe initial fit before the first viewport measure. */
@@ -152,12 +229,10 @@ export function keyboardAwareViewportBottomPx(input: {
     Number.isFinite(vvTop)
   ) {
     const vvBottom = vvTop + vvH;
-    // When VK overlays and reports a height, visible content ends above it.
     if (
       typeof vkH === "number" &&
       Number.isFinite(vkH) &&
       vkH > 0 &&
-      // Only tighten if VK claims more occlusion than visualViewport alone.
       input.innerHeight - vkH < vvBottom - 1
     ) {
       return Math.max(0, input.innerHeight - vkH);

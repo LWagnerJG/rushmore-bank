@@ -7,6 +7,8 @@ import {
 } from "../draft-board-fit";
 import {
   applyDraftBoardFitVars,
+  applyKeyboardHeightFit,
+  clampFitHeightToAvailable,
   DRAFT_FIT_FOLLOW,
   fitNearlyEqual,
   keyboardAwareViewportBottomPx,
@@ -38,7 +40,7 @@ describe("draft board keyboard-smooth fit", () => {
     expect(DRAFT_FIT_FOLLOW).toBeLessThan(1);
   });
 
-  it("snaps under prefers-reduced-motion and follows otherwise", () => {
+  it("tracks compress 1:1 and eases expand; chrome lock keeps type/name", () => {
     // Expanding (keyboard closing): ease up, may lag below target.
     const expanding = stepDraftBoardFitDisplay(
       DRAFT_BOARD_FIT_FLOOR,
@@ -48,13 +50,32 @@ describe("draft board keyboard-smooth fit", () => {
     expect(expanding.cellH).toBeGreaterThan(DRAFT_BOARD_FIT_FLOOR.cellH);
     expect(expanding.cellH).toBeLessThanOrEqual(DRAFT_BOARD_FIT_BASE.cellH);
 
-    // Compressing (keyboard opening): never lag above the live target.
+    // Compressing: follow this frame's target (keyboard slide supplies steps).
     const compressing = stepDraftBoardFitDisplay(
       DRAFT_BOARD_FIT_BASE,
       DRAFT_BOARD_FIT_FLOOR,
       { reducedMotion: false, follow: 0.5 },
     );
     expect(compressing.cellH).toBe(DRAFT_BOARD_FIT_FLOOR.cellH);
+
+    const locked = applyKeyboardHeightFit(
+      DRAFT_BOARD_FIT_BASE,
+      DRAFT_BOARD_FIT_FLOOR,
+    );
+    expect(locked.cellH).toBe(DRAFT_BOARD_FIT_FLOOR.cellH);
+    // Name column stays put; type/avatar may shrink uniformly into the row.
+    expect(locked.nameColW).toBe(DRAFT_BOARD_FIT_BASE.nameColW);
+    expect(locked.avatarSize).toBeLessThanOrEqual(locked.cellH);
+    expect(locked.cellFs).toBeLessThanOrEqual(DRAFT_BOARD_FIT_BASE.cellFs);
+    expect(locked.cellFs).toBeGreaterThanOrEqual(DRAFT_BOARD_FIT_FLOOR.cellFs);
+
+    const clamped = clampFitHeightToAvailable(
+      { ...DRAFT_BOARD_FIT_BASE, cellH: 40 },
+      10,
+      180,
+    );
+    expect(clamped.cellH).toBeLessThan(40);
+    expect(clamped.cellFs).toBe(DRAFT_BOARD_FIT_BASE.cellFs);
 
     const snapped = stepDraftBoardFitDisplay(
       DRAFT_BOARD_FIT_BASE,
@@ -98,15 +119,17 @@ describe("draft board keyboard-smooth fit", () => {
     ).toBe(460);
   });
 
-  it("wires rAF smooth tracking + reduced-motion + interactive-widget", () => {
+  it("wires rAF smooth tracking + chrome lock + reduced-motion", () => {
     expect(board).toMatch(/data-draft-fit-smooth/);
     expect(board).toMatch(/applyDraftBoardFitVars/);
+    expect(board).toMatch(/applyKeyboardHeightFit/);
+    expect(board).toMatch(/clampFitHeightToAvailable/);
+    expect(board).toMatch(/chromeFitRef/);
     expect(board).toMatch(/stepDraftBoardFitDisplay/);
     expect(board).toMatch(/prefersReducedMotion/);
     expect(board).toMatch(/geometrychange/);
     expect(board).toMatch(/virtualKeyboard/);
     expect(board).toMatch(/requestAnimationFrame/);
-    // No per-frame React setState for fit.
     expect(board).not.toMatch(/setFit\(/);
     expect(css).toMatch(/data-draft-fit-smooth/);
     expect(css).toMatch(

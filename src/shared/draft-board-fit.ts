@@ -295,6 +295,9 @@ export function availableDraftBoardHeightPx(input: {
     // Prefer the tighter (higher) occlusion so the board clears the keyboard.
     bottom = Math.min(vvBottom, vkBottom);
   }
-  const pad = input.bottomPad ?? 8;
+  // A bit more air above the keyboard so mid-slide frames never clip the
+  // last player row (border-spacing / subpixel).
+  const pad = input.bottomPad ?? 12;
   return Math.max(0, bottom - input.boardTop - pad);
 }
+

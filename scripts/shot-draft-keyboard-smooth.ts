@@ -1,6 +1,6 @@
 /**
  * Capture before / mid / after frames + a short video of the 10-player
- * draft board tracking the keyboard open animation.
+ * draft board tracking a real-feeling keyboard slide (~280ms up, then down).
  *
  *   NEXT_PUBLIC_PARTYKIT_HOST=127.0.0.1:8787 npm run dev
  *   BASE_URL=http://127.0.0.1:3000 PARTY_HOST=127.0.0.1:8787 \
@@ -18,6 +18,11 @@ const OUT = process.env.OUT_DIR || "/opt/cursor/artifacts";
 const EMULATOR = path.resolve(__dirname, "ios-keyboard-emulator.js");
 const IOS_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+
+/** ~300ms iOS-like slide: 15 steps × 20ms. */
+const KB_STEPS = 15;
+const KB_STEP_MS = 20;
+const KB_MS = KB_STEPS * KB_STEP_MS;
 
 const PROFILE = {
   name: "390x844",
@@ -81,17 +86,77 @@ async function boardReport(page: Page) {
     const box = board ? board.getBoundingClientRect() : null;
     const vh = window.visualViewport?.height ?? window.innerHeight;
     const vvTop = window.visualViewport?.offsetTop ?? 0;
+    const names = [...document.querySelectorAll(".draft-board-name")].map((el) =>
+      (el.textContent || "").trim(),
+    );
+    const cellFs = root
+      ? parseFloat(getComputedStyle(root).getPropertyValue("--draft-cell-fs"))
+      : null;
+    const nameColW = root
+      ? parseFloat(getComputedStyle(root).getPropertyValue("--draft-name-col-w"))
+      : null;
     return {
       smooth: root ? root.hasAttribute("data-draft-fit-smooth") : false,
       cellH: root
         ? parseFloat(getComputedStyle(root).getPropertyValue("--draft-cell-h"))
         : null,
+      cellFs,
+      nameColW,
+      names,
+      lastName: names.length ? names[names.length - 1] : null,
       rows: board ? board.querySelectorAll("tbody tr").length : 0,
       boardBottom: box ? Math.round(box.bottom) : null,
       vvBottom: Math.round(vvTop + vh),
+      kbPx: Math.round(window.innerHeight - vh),
       fits: box ? box.bottom <= vvTop + vh + 1 : false,
     };
   })()`);
+}
+
+/** Keep the painted keyboard bar in sync for every anim frame. */
+async function startPaintLoop(page: Page) {
+  // String form — tsx must not inject helpers into the browser bundle.
+  await page.evaluate(`(() => {
+    var w = window;
+    if (w.__kbPaintLoop) cancelAnimationFrame(w.__kbPaintLoop);
+    function tick() {
+      var st = w.__kbTest && w.__kbTest.state ? w.__kbTest.state() : { kb: 0 };
+      if (w.__kbTest && w.__kbTest.paintKeyboard) {
+        w.__kbTest.paintKeyboard(st.kb > 0.5);
+      }
+      w.__kbPaintLoop = requestAnimationFrame(tick);
+    }
+    w.__kbPaintLoop = requestAnimationFrame(tick);
+  })()`);
+}
+
+async function stopPaintLoop(page: Page) {
+  await page.evaluate(`(() => {
+    var w = window;
+    if (w.__kbPaintLoop) cancelAnimationFrame(w.__kbPaintLoop);
+    w.__kbPaintLoop = undefined;
+    if (w.__kbTest && w.__kbTest.paintKeyboard) w.__kbTest.paintKeyboard(false);
+  })()`);
+}
+
+async function waitKbSettled(page: Page, open: boolean, timeoutMs = 2000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const st = (await page.evaluate(`(() => {
+      var w = window;
+      return w.__kbTest && w.__kbTest.state
+        ? w.__kbTest.state()
+        : { open: false, settled: true, kb: 0 };
+    })()`)) as { open: boolean; settled: boolean; kb: number };
+    if (st.settled && st.open === open) return st;
+    await sleep(16);
+  }
+  return page.evaluate(`(() => {
+    var w = window;
+    return w.__kbTest && w.__kbTest.state
+      ? w.__kbTest.state()
+      : { open: false, settled: true, kb: 0 };
+  })()`) as Promise<{ open: boolean; settled: boolean; kb: number }>;
 }
 
 async function advanceBotsUntilLuke(
@@ -147,8 +212,8 @@ async function main() {
   await ctx.addInitScript({
     content: `window.__KB_CONFIG = ${JSON.stringify({
       keyboardPx: PROFILE.keyboard,
-      steps: 16,
-      stepMs: 40,
+      steps: KB_STEPS,
+      stepMs: KB_STEP_MS,
     })};`,
   });
   await ctx.addInitScript({ path: EMULATOR });
@@ -161,7 +226,7 @@ async function main() {
   });
   const page = await ctx.newPage();
   const bots: SmokeClient[] = [];
-  const report: Record<string, unknown> = {};
+  const report: Record<string, unknown> = { kbMs: KB_MS };
 
   try {
     const code = roomCode();
@@ -173,12 +238,13 @@ async function main() {
       const bot = new SmokeClient(
         PARTY,
         code,
-        `${name.replace(/\s+/g, "").toLowerCase()}-${code}-${Math.random().toString(36).slice(2, 6)}`,
+        `${name.replace(/\s+/g, "").toLowerCase()}-${code}-${i}-${Date.now().toString(36)}`,
         name,
       );
       bots.push(bot);
       await bot.connect();
       await bot.join();
+      await sleep(40);
     }
 
     await page.locator('[data-diag="lobby-start"]:not([disabled])').waitFor({
@@ -224,43 +290,73 @@ async function main() {
     const beforeH = await cellH(page);
     await shot(page, "beans-10p-kb-smooth-before.png");
 
+    await startPaintLoop(page);
+    // Focus opens the emulated keyboard — slides over KB_MS with vv resize steps.
     await page.tap("#selected-pick");
-    await sleep(80);
-    // Drive the emulator keyboard open (fires stepped visualViewport resizes).
-    await page.evaluate(() => {
-      (
-        window as unknown as {
-          __kbTest?: { paintKeyboard: (on: boolean) => void };
-        }
-      ).__kbTest?.paintKeyboard(true);
-    });
 
-    // Mid-animation frame while height is tweening / vv steps.
-    await sleep(220);
+    // Mid-slide frame (~half of the 280ms open).
+    await sleep(Math.round(KB_MS * 0.45));
     const mid = await boardReport(page);
     const midH = await cellH(page);
     await shot(page, "beans-10p-kb-smooth-mid.png");
 
-    await page.fill("#selected-pick", "Albatross");
-    await sleep(700);
-    const after = await boardReport(page);
-    const afterH = await cellH(page);
+    await waitKbSettled(page, true, KB_MS + 800);
+    await sleep(120);
+    const afterOpen = await boardReport(page);
+    const afterOpenH = await cellH(page);
     await shot(page, "beans-10p-kb-smooth-after.png");
+
+    // Hold open briefly so the clip shows the settled compressed board.
+    await sleep(450);
+
+    // Blur closes the keyboard — slide down; board eases taller.
+    await page.evaluate(`(() => {
+      var el = document.getElementById("selected-pick");
+      if (el && el.blur) el.blur();
+    })()`);
+    // Sample mid-close while the painted bar is still sliding down.
+    await sleep(Math.round(KB_MS * 0.4));
+    const midClose = await boardReport(page);
+    await shot(page, "beans-10p-kb-smooth-mid-close.png");
+    await waitKbSettled(page, false, KB_MS + 800);
+    await sleep(280);
+    const afterClose = await boardReport(page);
+    const afterCloseH = await cellH(page);
+    await shot(page, "beans-10p-kb-smooth-closed.png");
+
+    await stopPaintLoop(page);
 
     report.room = code;
     report.before = { ...before, cellH: beforeH };
     report.mid = { ...mid, cellH: midH };
-    report.after = { ...after, cellH: afterH };
+    report.afterOpen = { ...afterOpen, cellH: afterOpenH };
+    report.midClose = midClose;
+    report.afterClose = { ...afterClose, cellH: afterCloseH };
     report.shrank =
       typeof beforeH === "number" &&
-      typeof afterH === "number" &&
-      afterH < beforeH - 1;
+      typeof afterOpenH === "number" &&
+      afterOpenH < beforeH - 1;
     report.midBetween =
       typeof beforeH === "number" &&
       typeof midH === "number" &&
-      typeof afterH === "number" &&
-      midH < beforeH &&
-      midH > afterH - 0.5;
+      typeof afterOpenH === "number" &&
+      midH < beforeH - 0.5 &&
+      midH > afterOpenH + 0.5;
+    report.nameStable =
+      (before as { lastName?: string }).lastName != null &&
+      (before as { lastName?: string }).lastName ===
+        (afterOpen as { lastName?: string }).lastName;
+    // Type may shrink uniformly with row height; must not grow, and name col stays.
+    report.typeUniform =
+      (before as { cellFs?: number }).cellFs != null &&
+      ((afterOpen as { cellFs?: number }).cellFs ?? 99) <=
+        ((before as { cellFs?: number }).cellFs ?? 0) + 0.05;
+    report.nameColStable =
+      (before as { nameColW?: number }).nameColW != null &&
+      Math.abs(
+        ((before as { nameColW?: number }).nameColW ?? 0) -
+          ((afterOpen as { nameColW?: number }).nameColW ?? 0),
+      ) < 0.5;
 
     console.log(JSON.stringify(report, null, 2));
     writeFileSync(
@@ -269,6 +365,11 @@ async function main() {
     );
   } finally {
     for (const b of bots) b.close();
+    try {
+      await stopPaintLoop(page);
+    } catch {
+      /* ignore */
+    }
     const video = page.video();
     await ctx.close();
     await browser.close();
