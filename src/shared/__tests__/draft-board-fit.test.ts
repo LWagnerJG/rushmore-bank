@@ -27,7 +27,7 @@ const room = readFileSync(
 );
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
 
-describe("draft board fit (no scroll)", () => {
+describe("draft board fit (no scroll, one row per player)", () => {
   it("grows cell height into leftover viewport when there is room", () => {
     const fit = computeDraftBoardFit({
       availableHeight: 420,
@@ -35,12 +35,10 @@ describe("draft board fit (no scroll)", () => {
       picksPerPlayer: RULES.picksPerPlayer,
     });
     expect(fit.cellH).toBeGreaterThan(DRAFT_BOARD_FIT_BASE.cellH);
-    expect(draftBoardFitHeight(fit, RULES.picksPerPlayer)).toBeLessThanOrEqual(
-      420,
-    );
+    expect(draftBoardFitHeight(fit, 4)).toBeLessThanOrEqual(420);
   });
 
-  it("still densifies horizontally for 7–10 seats while growing rows", () => {
+  it("densifies vertically for 7–10 seats while keeping the board in budget", () => {
     const fit7 = computeDraftBoardFit({
       availableHeight: 480,
       seatCount: 7,
@@ -51,9 +49,9 @@ describe("draft board fit (no scroll)", () => {
       seatCount: 4,
       picksPerPlayer: 4,
     });
-    expect(fit7.gapX).toBeLessThan(fit4.gapX);
-    expect(fit7.cellH).toBeGreaterThan(DRAFT_BOARD_FIT_BASE.cellH * 0.9);
-    expect(draftBoardFitHeight(fit7, 4)).toBeLessThanOrEqual(480);
+    expect(fit7.gapY).toBeLessThanOrEqual(fit4.gapY);
+    expect(fit7.nameColW).toBeLessThanOrEqual(fit4.nameColW);
+    expect(draftBoardFitHeight(fit7, 7)).toBeLessThanOrEqual(480);
   });
 
   it("shrinks under keyboard-sized height without going below the floor", () => {
@@ -63,12 +61,20 @@ describe("draft board fit (no scroll)", () => {
       seatCount: 4,
       picksPerPlayer: RULES.picksPerPlayer,
     });
-    expect(draftBoardFitHeight(fit, RULES.picksPerPlayer)).toBeLessThanOrEqual(
-      160,
-    );
+    expect(draftBoardFitHeight(fit, 4)).toBeLessThanOrEqual(160);
     expect(fit.cellH).toBeGreaterThanOrEqual(DRAFT_BOARD_FIT_FLOOR.cellH);
     expect(fit.cellFs).toBeGreaterThanOrEqual(DRAFT_BOARD_FIT_FLOOR.cellFs);
     expect(fit.cellH).toBeLessThan(DRAFT_BOARD_FIT_BASE.cellH);
+  });
+
+  it("fits 10 player rows under a keyboard-sized budget", () => {
+    const fit = computeDraftBoardFit({
+      availableHeight: 220,
+      seatCount: 10,
+      picksPerPlayer: 4,
+    });
+    expect(draftBoardFitHeight(fit, 10)).toBeLessThanOrEqual(220);
+    expect(fit.cellH).toBeGreaterThanOrEqual(DRAFT_BOARD_FIT_FLOOR.cellH);
   });
 
   it("densifies for many seats before height pressure", () => {
@@ -86,7 +92,7 @@ describe("draft board fit (no scroll)", () => {
       picksPerPlayer: 4,
     });
     expect(packed.cellFs).toBeLessThan(cozy.cellFs);
-    expect(packed.gapX).toBeLessThan(cozy.gapX);
+    expect(packed.nameColW).toBeLessThan(cozy.nameColW);
   });
 
   it("reads visualViewport bottom for keyboard-aware available height", () => {
@@ -111,12 +117,17 @@ describe("draft board fit (no scroll)", () => {
   it("exposes CSS vars and wires the board to measure visualViewport", () => {
     const style = draftBoardFitStyle(DRAFT_BOARD_FIT_BASE);
     expect(style["--draft-cell-h"]).toMatch(/px$/);
+    expect(style["--draft-name-col-w"]).toMatch(/px$/);
     expect(board).toMatch(/computeDraftBoardFit/);
     expect(board).toMatch(/visualViewport/);
     expect(board).toMatch(/availableDraftBoardHeightPx/);
     expect(board).toMatch(/draft-board-cell-fresh/);
+    expect(board).toMatch(/draft-board-rows/);
+    expect(board).toMatch(/draft-board-player/);
+    expect(board).toMatch(/draftCategoryLabel/);
     expect(css).toMatch(/overflow:\s*hidden/);
     expect(css).toMatch(/--draft-cell-h/);
+    expect(css).toMatch(/--draft-name-col-w/);
     expect(css).toMatch(/\.draft-board-cell-fresh/);
     expect(css).not.toMatch(
       /\.draft-board-scroll-snug,\s*\n\.draft-board-scroll-dense\s*\{[\s\S]*?max-height:\s*min\(50vh/,

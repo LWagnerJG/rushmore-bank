@@ -534,7 +534,7 @@ export function RoomClient({
         brand/BANK row — a remaining soft-rasterize path on iPhone after #88.
       */}
       {/* Results lists own scores — hide the rail on ROUND_RESULTS + GAME_RESULTS. */}
-      {/* Draft board headers are the roster — hide the score rail (all zeros). */}
+      {/* Draft board rows are the roster — hide the score rail (all zeros). */}
       {/* Quiet REVIEW hold keeps the board; hide the rail there too. */}
       {/*
         No standings mid-vote: hidden (not unmounted) during voting so the
