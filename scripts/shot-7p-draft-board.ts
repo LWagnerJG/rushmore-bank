@@ -1,14 +1,19 @@
 /**
- * Capture the draft board with 7 players at iPhone sizes (closed + keyboard).
- * Read-only playtest — does not change app code.
+ * Capture the draft board at 7 / 8 / 10 players, iPhone sizes, keyboard closed + open.
  *
  *   BASE_URL=http://127.0.0.1:3000 PARTY_HOST=127.0.0.1:8787 \
  *     npx tsx scripts/shot-7p-draft-board.ts
+ *
+ * Optional: SEATS=7,8,10  ONLY=390x844
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { webkit, type Browser, type Page } from "playwright";
+import { chromium, webkit, type Browser, type Page } from "playwright";
 import { SmokeClient, sleep } from "./smoke-lib";
+import { RULES } from "../src/shared/rules";
+
+/** WebKit currently crashes entering TOPIC_SELECTION in this env; Chromium is fine for layout. */
+const ENGINE = (process.env.BROWSER || "chromium").toLowerCase();
 
 const BASE = (process.env.BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
 const PARTY = process.env.PARTY_HOST || "127.0.0.1:8787";
@@ -26,29 +31,53 @@ type Profile = {
   keyboard: number;
 };
 
-const PROFILES: Profile[] = [
+const ALL_PROFILES: Profile[] = [
   { name: "390x844", width: 390, height: 844, scale: 3, safeTop: 47, keyboard: 380 },
   { name: "375x667", width: 375, height: 667, scale: 2, safeTop: 20, keyboard: 304 },
 ];
 
-const BOT_NAMES = [
+const PROFILES = (() => {
+  const only = process.env.ONLY?.trim();
+  if (!only) return ALL_PROFILES;
+  return ALL_PROFILES.filter((p) => p.name === only);
+})();
+
+const SEAT_COUNTS = (() => {
+  const raw = process.env.SEATS?.trim();
+  if (!raw) return [7, 8, 10];
+  return raw
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n >= 2);
+})();
+
+/** Long-ish nicknames that previously truncated ugly at dense seats. */
+const EXTRA_BOT_NAMES = [
   "Sam",
   "Ava",
-  "Christopher",
-  "Montgomery",
+  "Remy",
   "Genevieve",
-  "Max",
+  "Christopher",
+  "Kai",
+  "Montgomery",
+  "Alexandria",
+  "Maximilian",
 ];
 
+/** Single-word + multi-word picks that previously mid-broke (Rave/n…). */
 const REALISTIC_PICKS = [
-  "Beyoncé",
-  "The Weeknd",
-  "Taylor Swift",
-  "Empire State of Mind",
-  "Bruno Mars",
-  "Lady Gaga & Bradley Cooper",
-  "Billie Eilish",
-  "Drake",
+  "Raven",
+  "Swallow",
+  "Spider",
+  "Horse",
+  "Magpie",
+  "Rabbit",
+  "Albatross",
+  "Black-and-white warbler",
+  "Emperor penguin",
+  "Hummingbird",
+  "Nightingale",
+  "Woodpecker",
 ];
 
 function roomCode() {
@@ -91,32 +120,42 @@ async function newPage(browser: Browser, p: Profile) {
 async function layoutReport(page: Page) {
   return page.evaluate(`(() => {
     const board = document.querySelector(".draft-board-table");
+    const scroll = document.querySelector(".draft-board-scroll");
     const shell = document.querySelector(".app-shell");
     const composer = document.querySelector(".draft-composer-row");
-    const cells = [...document.querySelectorAll(".draft-board-cell")].map((el) => {
+    const cellTexts = [...document.querySelectorAll(".draft-board-cell-text")].map((el) => {
       const r = el.getBoundingClientRect();
-      const text = (el.textContent || "").trim();
+      const cs = getComputedStyle(el);
       return {
-        text: text.slice(0, 40),
+        text: (el.textContent || "").trim().slice(0, 48),
         w: Math.round(r.width),
         h: Math.round(r.height),
-        overflowX: el.scrollWidth > el.clientWidth + 1,
-        overflowY: el.scrollHeight > el.clientHeight + 1,
+        overflowWrap: cs.overflowWrap,
+        wordBreak: cs.wordBreak,
+        hyphens: cs.hyphens,
+        lineClamp: cs.webkitLineClamp || cs.lineClamp,
       };
     });
     const names = [...document.querySelectorAll(".draft-board-name")].map((el) => {
       const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
       return {
         text: (el.textContent || "").trim(),
         w: Math.round(r.width),
         h: Math.round(r.height),
+        fs: parseFloat(cs.fontSize),
         overflowX: el.scrollWidth > el.clientWidth + 1,
+        short: el.classList.contains("draft-board-name-short"),
       };
     });
     const boardBox = board ? board.getBoundingClientRect() : null;
+    const scrollBox = scroll ? scroll.getBoundingClientRect() : null;
     const shellBox = shell ? shell.getBoundingClientRect() : null;
     const vh = window.innerHeight;
     const vw = window.innerWidth;
+    const lastCol = board
+      ? board.querySelector("thead th:last-child")?.getBoundingClientRect()
+      : null;
     return {
       vw,
       vh,
@@ -126,6 +165,7 @@ async function layoutReport(page: Page) {
       boardFitsViewport: boardBox
         ? boardBox.bottom <= vh + 1 && boardBox.right <= vw + 1
         : false,
+      lastColFits: lastCol ? lastCol.right <= vw - 1 : false,
       board: boardBox
         ? {
             top: Math.round(boardBox.top),
@@ -134,6 +174,16 @@ async function layoutReport(page: Page) {
             right: Math.round(boardBox.right),
             w: Math.round(boardBox.width),
             h: Math.round(boardBox.height),
+          }
+        : null,
+      scroll: scrollBox
+        ? {
+            top: Math.round(scrollBox.top),
+            bottom: Math.round(scrollBox.bottom),
+            w: Math.round(scrollBox.width),
+            h: Math.round(scrollBox.height),
+            padL: scroll ? getComputedStyle(scroll).paddingLeft : null,
+            padR: scroll ? getComputedStyle(scroll).paddingRight : null,
           }
         : null,
       shell: shellBox
@@ -155,31 +205,33 @@ async function layoutReport(page: Page) {
           })()
         : null,
       names,
-      cells,
+      cellTexts,
       playerCount: names.length,
-      filledCells: cells.filter((c) => c.text && !/^Pick \\d/.test(c.text)).length,
-      emptyCells: cells.filter((c) => /^Pick \\d/.test(c.text) || !c.text).length,
+      filledCells: cellTexts.filter((c) => c.text && !/^Pick \\d/.test(c.text)).length,
+      emptyCells: cellTexts.filter((c) => /^Pick \\d/.test(c.text) || !c.text).length,
+      midWordRisk: cellTexts.some((c) =>
+        /^(Rave|Swall|Spide|Hors|Magp|Rabbi)$/.test(c.text),
+      ),
     };
   })()`);
 }
 
-async function fillSomePicks(bots: SmokeClient[], lukeId: string, targetFilled: number) {
+async function advanceBotsUntilLuke(
+  bots: SmokeClient[],
+  lukeId: string,
+  minFilled: number,
+) {
   const watcher = bots[0]!;
   let pickIdx = 0;
-  for (let guard = 0; guard < 24; guard++) {
-    const filled = watcher.state?.picks.length ?? 0;
-    if (filled >= targetFilled) return;
+  for (let guard = 0; guard < 40; guard++) {
     if (watcher.state?.phase !== "DRAFT") return;
+    const filled = watcher.state?.picks.length ?? 0;
     const turnId = watcher.draftTurnId();
     if (!turnId) return;
-    // Leave Luke's turn open so the composer/keyboard shots make sense.
+    if (turnId === lukeId && filled >= minFilled) return;
     if (turnId === lukeId) {
-      // If Luke is up too early, have him lock a short pick once so bots continue,
-      // but stop once we have enough filled picks and Luke is next.
-      if (filled >= Math.max(4, targetFilled - 2)) return;
-      // Skip locking as Luke from bots — wait isn't possible. Advance by locking via page later if needed.
-      // Instead, temporarily lock via a synthetic: find any bot? Luke is the page player.
-      // Use one more bot pick path only when not Luke.
+      // Leave Luke's turn for keyboard shots once we have enough board content.
+      if (filled >= Math.max(4, minFilled - 2)) return;
       return;
     }
     const bot = bots.find((b) => b.youId === turnId);
@@ -187,20 +239,32 @@ async function fillSomePicks(bots: SmokeClient[], lukeId: string, targetFilled: 
     const before = watcher.state.picks.length;
     const text = REALISTIC_PICKS[pickIdx % REALISTIC_PICKS.length]!;
     pickIdx += 1;
+    // Wait out the server stash/entry guard — instant lock_in is rejected.
+    const started = watcher.state.draftTurnStartedAt ?? Date.now();
+    const waitMs = started + RULES.draftTurnEntryGuardMs - Date.now();
+    if (waitMs > 0) await sleep(waitMs + 40);
     bot.send({ type: "lock_in", text });
     await watcher.wait(
       () => (watcher.state?.picks.length ?? 0) > before,
-      5000,
+      8000,
       "bot pick",
     );
-    await sleep(180);
+    await sleep(140);
   }
 }
 
-async function startSevenPlayerDraft(page: Page, bots: SmokeClient[], code: string) {
+async function startDraft(
+  page: Page,
+  bots: SmokeClient[],
+  code: string,
+  seatCount: number,
+) {
   await page.goto(`${BASE}/room/${code}?name=Luke`);
   await page.locator('[data-diag="lobby-start"]').waitFor({ timeout: 30000 });
-  for (const name of BOT_NAMES) {
+
+  const botCount = seatCount - 1;
+  for (let i = 0; i < botCount; i++) {
+    const name = EXTRA_BOT_NAMES[i] ?? `Bot${i + 1}`;
     const bot = new SmokeClient(
       PARTY,
       code,
@@ -211,27 +275,29 @@ async function startSevenPlayerDraft(page: Page, bots: SmokeClient[], code: stri
     await bot.connect();
     await bot.join();
   }
+
   await page.locator('[data-diag="lobby-start"]:not([disabled])').waitFor({
     timeout: 20000,
   });
   await page.locator('[data-diag="lobby-start"]').click({ force: true });
   await bots[0]!.waitPhase("TOPIC_SELECTION", 30000);
+  await page.locator(".topic-choice").first().waitFor({ timeout: 20000 });
   const topicId = bots[0]!.state!.topicOptions![0]!.id;
   for (const b of bots) b.send({ type: "vote_topic", topicId });
-  await page.locator(".topic-choice").first().click();
-  await bots[0]!.waitPhase("DRAFT");
+  // Luke votes in the UI (and again is fine if already on the topic).
+  await page.locator(".topic-choice").first().click({ timeout: 15000 });
+  await bots[0]!.waitPhase("DRAFT", 45000);
+  await page.locator(".draft-board-table").waitFor({ timeout: 20000 });
   await page.locator("#selected-pick").waitFor({ timeout: 20000 });
-  await sleep(500);
+  await sleep(450);
 
   const lukeId =
     bots[0]!.state?.players.find((pl) => pl.name === "Luke")?.id ?? "";
 
-  // Fill ~8–10 picks so board shows filled + empty cells; prefer stopping on Luke's turn.
-  await fillSomePicks(bots, lukeId, 9);
+  await advanceBotsUntilLuke(bots, lukeId, Math.min(10, seatCount + 2));
 
-  // If still not Luke's turn, keep advancing bots (and skip if Luke) until Luke or enough filled.
   const watcher = bots[0]!;
-  for (let guard = 0; guard < 16; guard++) {
+  for (let guard = 0; guard < 20; guard++) {
     if (watcher.state?.phase !== "DRAFT") break;
     const turnId = watcher.draftTurnId();
     if (turnId === lukeId) break;
@@ -239,79 +305,97 @@ async function startSevenPlayerDraft(page: Page, bots: SmokeClient[], code: stri
     if (!bot) break;
     const before = watcher.state.picks.length;
     const text = REALISTIC_PICKS[(before + 3) % REALISTIC_PICKS.length]!;
+    const started = watcher.state.draftTurnStartedAt ?? Date.now();
+    const waitMs = started + RULES.draftTurnEntryGuardMs - Date.now();
+    if (waitMs > 0) await sleep(waitMs + 40);
     bot.send({ type: "lock_in", text });
     await watcher.wait(
       () => (watcher.state?.picks.length ?? 0) > before,
-      5000,
+      8000,
       "advance to luke",
     );
-    await sleep(160);
+    await sleep(120);
   }
-  await sleep(400);
+  await sleep(350);
   return lukeId;
 }
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const browser = await webkit.launch({ headless: true });
+  const browser =
+    ENGINE === "webkit"
+      ? await webkit.launch({ headless: true })
+      : await chromium.launch({ headless: true });
+  console.log("engine", ENGINE);
   const report: Record<string, unknown>[] = [];
 
-  for (const p of PROFILES) {
-    const { ctx, page } = await newPage(browser, p);
-    const bots: SmokeClient[] = [];
-    try {
-      const code = roomCode();
-      await startSevenPlayerDraft(page, bots, code);
-      const closed = await layoutReport(page);
-      await shot(page, `beans-7p-draft-${p.name}.png`);
+  for (const seats of SEAT_COUNTS) {
+    for (const p of PROFILES) {
+      const { ctx, page } = await newPage(browser, p);
+      const bots: SmokeClient[] = [];
+      try {
+        const code = roomCode();
+        await startDraft(page, bots, code, seats);
+        const closed = await layoutReport(page);
+        const tag = `beans-${seats}p-draft-${p.name}`;
+        await shot(page, `${tag}.png`);
 
-      await page.tap("#selected-pick");
-      await sleep(250);
-      await page.evaluate(() => {
-        (
-          window as unknown as {
-            __kbTest?: { paintKeyboard: (on: boolean) => void };
-          }
-        ).__kbTest?.paintKeyboard(true);
-      });
-      await sleep(200);
-      await page.fill("#selected-pick", "Empire State of Mind");
-      await sleep(250);
-      const focused = await layoutReport(page);
-      await shot(page, `beans-7p-draft-keyboard-${p.name}.png`);
+        await page.tap("#selected-pick");
+        await sleep(250);
+        await page.evaluate(() => {
+          (
+            window as unknown as {
+              __kbTest?: { paintKeyboard: (on: boolean) => void };
+            }
+          ).__kbTest?.paintKeyboard(true);
+        });
+        await sleep(200);
+        await page.fill("#selected-pick", "Albatross");
+        await sleep(250);
+        const focused = await layoutReport(page);
+        await shot(page, `${tag}-keyboard.png`);
 
-      report.push({
-        profile: p.name,
-        room: code,
-        players: bots[0]?.state?.players.map((pl) => pl.name),
-        picks: bots[0]?.state?.picks.map((pk) => pk.text),
-        pickCount: bots[0]?.state?.picks.length ?? 0,
-        closed,
-        focused,
-      });
-      console.log(
-        JSON.stringify(
-          {
-            profile: p.name,
-            players: (closed as { playerCount?: number }).playerCount,
-            filled: (closed as { filledCells?: number }).filledCells,
-            empty: (closed as { emptyCells?: number }).emptyCells,
-            scrollY: (closed as { scrollY?: number }).scrollY,
-            boardFits: (closed as { boardFitsViewport?: boolean }).boardFitsViewport,
-            scrollHeight: (closed as { scrollHeight?: number }).scrollHeight,
-            vh: (closed as { vh?: number }).vh,
-          },
-          null,
-          2,
-        ),
-      );
-    } finally {
-      for (const b of bots) b.close();
-      await ctx.close();
+        report.push({
+          seats,
+          profile: p.name,
+          room: code,
+          players: bots[0]?.state?.players.map((pl) => pl.name),
+          picks: bots[0]?.state?.picks.map((pk) => pk.text),
+          pickCount: bots[0]?.state?.picks.length ?? 0,
+          closed,
+          focused,
+        });
+        console.log(
+          JSON.stringify(
+            {
+              seats,
+              profile: p.name,
+              players: (closed as { playerCount?: number }).playerCount,
+              names: (closed as { names?: { text: string; fs: number }[] }).names?.map(
+                (n) => `${n.text}@${n.fs}`,
+              ),
+              filled: (closed as { filledCells?: number }).filledCells,
+              boardFits: (closed as { boardFitsViewport?: boolean }).boardFitsViewport,
+              lastColFits: (closed as { lastColFits?: boolean }).lastColFits,
+              midWordRisk: (closed as { midWordRisk?: boolean }).midWordRisk,
+              boardH: (closed as { board?: { h?: number } }).board?.h,
+              scrollY: (closed as { scrollY?: number }).scrollY,
+            },
+            null,
+            2,
+          ),
+        );
+      } finally {
+        for (const b of bots) b.close();
+        await ctx.close();
+      }
     }
   }
 
-  writeFileSync(path.join(OUT, "beans-7p-draft-report.json"), JSON.stringify(report, null, 2));
+  writeFileSync(
+    path.join(OUT, "beans-np-draft-report.json"),
+    JSON.stringify(report, null, 2),
+  );
   await browser.close();
   console.log("done");
 }

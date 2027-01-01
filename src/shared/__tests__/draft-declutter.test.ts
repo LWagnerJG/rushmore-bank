@@ -89,10 +89,18 @@ describe("draft declutter (Luke iPhone DRAFT pass)", () => {
       /\.draft-board-scroll-fit \.draft-board-density-fit tbody tr\s*\{[\s\S]*?height:\s*25%/,
     );
     const table = rule(".draft-board-table");
-    expect(table).toMatch(/width:\s*calc\(\s*100% \+ 2 \* var\(--space-2\)\s*\)/);
-    expect(table).toMatch(/margin-inline:\s*calc\(\s*-1 \* var\(--space-2\)\s*\)/);
-    // Inline width must match CSS so React style doesn't pin the table to 100%
-    expect(board).toMatch(/calc\(100% \+ 2 \* var\(--space-2\)\)/);
+    // Full container width — no overhang that clipped the last column at 7p.
+    expect(table).toMatch(/width:\s*100%/);
+    expect(table).toMatch(/margin-inline:\s*0/);
+    expect(table).not.toMatch(/100% \+ 2 \* var\(--space-2\)/);
+    expect(board).toMatch(/width:\s*"100%"/);
+    expect(board).not.toMatch(/calc\(100% \+ 2 \* var\(--space-2\)\)/);
+    const cellText = rule(".draft-board-cell-text");
+    expect(cellText).toMatch(/overflow-wrap:\s*normal/);
+    expect(cellText).toMatch(/word-break:\s*keep-all/);
+    expect(cellText).toMatch(/hyphens:\s*none/);
+    expect(cellText).not.toMatch(/overflow-wrap:\s*anywhere/);
+    expect(cellText).not.toMatch(/word-break:\s*break-word/);
     const th = rule(".draft-board-table thead th");
     expect(th).toMatch(/background:\s*transparent/);
     const you = rule(".draft-board-table thead th.is-you");

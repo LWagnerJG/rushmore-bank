@@ -37,14 +37,17 @@ export const DRAFT_BOARD_FIT_BASE: DraftBoardFit = {
 export const DRAFT_BOARD_FIT_FLOOR: DraftBoardFit = {
   cellH: 28,
   cellPadY: 2,
-  cellPadX: 3,
-  cellFs: 10,
-  thH: 18,
-  thPadY: 1,
-  thFs: 9,
+  cellPadX: 2,
+  cellFs: 9,
+  thH: 20,
+  thPadY: 2,
+  thFs: 11,
   gapX: 2,
   gapY: 2,
 };
+
+/** Tallest comfortable cells — soak unused vertical space (still no scroll). */
+export const DRAFT_BOARD_FIT_CEIL_CELL_H = 104;
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
@@ -86,9 +89,11 @@ export function draftBoardFitHeight(
 export function seatDensifyT(seatCount: number): number {
   const n = Math.max(1, Math.floor(seatCount));
   if (n <= 5) return 0;
-  if (n <= 7) return 0.35;
-  if (n <= 9) return 0.62;
-  return 0.78;
+  // 7–10 columns on a phone need tighter type/padding so cells ellipsize
+  // whole words ("Albatro…") instead of showing a clipped fragment.
+  if (n <= 7) return 0.55;
+  if (n <= 9) return 0.78;
+  return 0.92;
 }
 
 /**
@@ -113,8 +118,35 @@ export function computeDraftBoardFit(input: {
     return roundFit(comfortable);
   }
 
-  if (draftBoardFitHeight(comfortable, picks) <= avail) {
-    return roundFit(comfortable);
+  const comfortableH = draftBoardFitHeight(comfortable, picks);
+  if (comfortableH <= avail) {
+    // Grow cell height into leftover viewport so 7p boards aren't a short
+    // strip over a huge empty cream field — still no scroll.
+    const leftover = avail - comfortableH;
+    if (leftover < 4) return roundFit(comfortable);
+    const perRow = leftover / picks;
+    const grownH = Math.min(
+      DRAFT_BOARD_FIT_CEIL_CELL_H,
+      comfortable.cellH + perRow,
+    );
+    const grown: DraftBoardFit = {
+      ...comfortable,
+      cellH: grownH,
+      cellPadY: Math.min(10, comfortable.cellPadY + (grownH >= 54 ? 2 : 0)),
+      cellFs: Math.min(14, comfortable.cellFs + (grownH >= 56 ? 1 : 0)),
+      gapY: Math.min(8, comfortable.gapY + (grownH >= 58 ? 1 : 0)),
+      thH: Math.min(32, comfortable.thH + (grownH >= 56 ? 2 : 0)),
+      thFs: Math.min(13, Math.max(comfortable.thFs, grownH >= 56 ? 12 : comfortable.thFs)),
+    };
+    // If growth overshoots (padding/gap), pull cellH back.
+    if (draftBoardFitHeight(grown, picks) > avail) {
+      const over = draftBoardFitHeight(grown, picks) - avail;
+      grown.cellH = Math.max(
+        comfortable.cellH,
+        grown.cellH - over / picks,
+      );
+    }
+    return clampFitToAvail(roundFit(grown), picks, avail);
   }
 
   const floorH = draftBoardFitHeight(DRAFT_BOARD_FIT_FLOOR, picks);
@@ -136,7 +168,29 @@ export function computeDraftBoardFit(input: {
       lo = mid;
     }
   }
-  return roundFit(best);
+  return clampFitToAvail(roundFit(best), picks, avail);
+}
+
+/** After 0.1px rounding, pull cellH back if height overshoots avail. */
+function clampFitToAvail(
+  fit: DraftBoardFit,
+  picks: number,
+  avail: number,
+): DraftBoardFit {
+  let next = { ...fit };
+  for (let i = 0; i < 8; i++) {
+    const h = draftBoardFitHeight(next, picks);
+    if (h <= avail) return next;
+    // Floor (not round) so 0.05px reductions don't bounce back up.
+    next = {
+      ...next,
+      cellH: Math.max(
+        DRAFT_BOARD_FIT_FLOOR.cellH,
+        Math.floor((next.cellH - (h - avail) / picks) * 10) / 10,
+      ),
+    };
+  }
+  return next;
 }
 
 function roundFit(fit: DraftBoardFit): DraftBoardFit {

@@ -28,16 +28,32 @@ const room = readFileSync(
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
 
 describe("draft board fit (no scroll)", () => {
-  it("keeps comfortable sizes when the viewport is tall enough", () => {
+  it("grows cell height into leftover viewport when there is room", () => {
     const fit = computeDraftBoardFit({
       availableHeight: 420,
       seatCount: 4,
       picksPerPlayer: RULES.picksPerPlayer,
     });
-    expect(fit.cellH).toBe(DRAFT_BOARD_FIT_BASE.cellH);
+    expect(fit.cellH).toBeGreaterThan(DRAFT_BOARD_FIT_BASE.cellH);
     expect(draftBoardFitHeight(fit, RULES.picksPerPlayer)).toBeLessThanOrEqual(
       420,
     );
+  });
+
+  it("still densifies horizontally for 7–10 seats while growing rows", () => {
+    const fit7 = computeDraftBoardFit({
+      availableHeight: 480,
+      seatCount: 7,
+      picksPerPlayer: 4,
+    });
+    const fit4 = computeDraftBoardFit({
+      availableHeight: 480,
+      seatCount: 4,
+      picksPerPlayer: 4,
+    });
+    expect(fit7.gapX).toBeLessThan(fit4.gapX);
+    expect(fit7.cellH).toBeGreaterThan(DRAFT_BOARD_FIT_BASE.cellH * 0.9);
+    expect(draftBoardFitHeight(fit7, 4)).toBeLessThanOrEqual(480);
   });
 
   it("shrinks under keyboard-sized height without going below the floor", () => {
