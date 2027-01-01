@@ -2,8 +2,9 @@
  * Buttery draft-board fit updates that track the software keyboard.
  *
  * Writes CSS vars directly (no React re-render per frame). Follows
- * visualViewport resize/scroll; also VirtualKeyboard geometrychange when
- * the browser exposes it. prefers-reduced-motion snaps immediately.
+ * visualViewport **resize** (height) and VirtualKeyboard geometrychange when
+ * the browser exposes it — never visualViewport scroll / offsetTop.
+ * prefers-reduced-motion snaps immediately.
  *
  * While the keyboard moves, only vertical metrics change (row height, Y
  * padding, gaps, header budget). Type size, name column width, and avatar
@@ -208,46 +209,76 @@ export function initialDraftBoardFit(seatCount: number): DraftBoardFit {
 
 /**
  * Visible bottom edge accounting for VirtualKeyboard overlay geometry when
- * the browser reports it (Android Chrome). Falls back to visualViewport.
+ * the browser reports it (Android Chrome). Uses visualViewport **height**
+ * only — never offsetTop — so a scroll/pan with the keyboard up cannot look
+ * like the keyboard closed.
  */
 export function keyboardAwareViewportBottomPx(input: {
   innerHeight: number;
   visualViewportHeight?: number | null;
+  /** Ignored for sizing — see visualViewportBottomPx. */
   visualViewportOffsetTop?: number | null;
   /** navigator.virtualKeyboard.boundingRect.height when overlays content. */
   virtualKeyboardHeight?: number | null;
 }): number {
   const vkH = input.virtualKeyboardHeight;
   const vvH = input.visualViewportHeight;
-  const vvTop = input.visualViewportOffsetTop ?? 0;
-
-  if (
-    typeof vvH === "number" &&
-    Number.isFinite(vvH) &&
-    vvH > 0 &&
-    typeof vvTop === "number" &&
-    Number.isFinite(vvTop)
-  ) {
-    const vvBottom = vvTop + vvH;
-    if (
-      typeof vkH === "number" &&
-      Number.isFinite(vkH) &&
-      vkH > 0 &&
-      input.innerHeight - vkH < vvBottom - 1
-    ) {
-      return Math.max(0, input.innerHeight - vkH);
-    }
-    return vvBottom;
-  }
+  const vvBottom =
+    typeof vvH === "number" && Number.isFinite(vvH) && vvH > 0
+      ? vvH
+      : input.innerHeight;
 
   if (typeof vkH === "number" && Number.isFinite(vkH) && vkH > 0) {
-    return Math.max(0, input.innerHeight - vkH);
+    const vkBottom = Math.max(0, input.innerHeight - vkH);
+    return Math.min(vvBottom, vkBottom);
   }
 
-  if (typeof vvH === "number" && Number.isFinite(vvH) && vvH > 0) {
-    return vvH;
+  return vvBottom;
+}
+
+/** Gap (layout − visual) that counts as the software keyboard being up. */
+export const DRAFT_KB_OPEN_GAP_PX = 24;
+
+/**
+ * Keyboard open/closed from visualViewport **height** vs the layout viewport.
+ * Scroll/offsetTop never factor in. While open, callers should freeze boardTop
+ * (see latchBoardTopPx) and keep tracking live height 1:1 for the slide.
+ * Treat as closed only when height recovers near innerHeight.
+ */
+export function keyboardVisualViewportState(input: {
+  innerHeight: number;
+  visualViewportHeight?: number | null;
+  openGapPx?: number;
+}): { bottomPx: number; keyboardOpen: boolean } {
+  const full = input.innerHeight;
+  const gap = input.openGapPx ?? DRAFT_KB_OPEN_GAP_PX;
+  const vvH = input.visualViewportHeight;
+  if (!(typeof vvH === "number") || !Number.isFinite(vvH) || vvH <= 0) {
+    return { bottomPx: full, keyboardOpen: false };
   }
-  return input.innerHeight;
+  return {
+    bottomPx: vvH,
+    keyboardOpen: vvH < full - gap,
+  };
+}
+
+/**
+ * While the keyboard is open, never let boardTop shrink (scroll/pan moves the
+ * board up in visual coords and would otherwise inflate available height).
+ */
+export function latchBoardTopPx(input: {
+  measuredTop: number;
+  latchedTop: number | null;
+  keyboardOpen: boolean;
+}): { boardTop: number; latchedTop: number | null } {
+  if (!input.keyboardOpen) {
+    return { boardTop: input.measuredTop, latchedTop: null };
+  }
+  const top =
+    input.latchedTop == null
+      ? input.measuredTop
+      : Math.max(input.latchedTop, input.measuredTop);
+  return { boardTop: top, latchedTop: top };
 }
 
 export function readVirtualKeyboardHeightPx(

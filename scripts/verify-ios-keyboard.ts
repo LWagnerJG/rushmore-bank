@@ -642,6 +642,90 @@ async function draftScenario(browser: Browser, p: Profile, dir: string) {
     const closed = await openField(page, DRAFT_PICK, dir, "draft", ".draft-composer");
     await ev(page, `window.__kbTest.mark("panel", ".phase-panel")`);
 
+    // Keyboard open + page scroll must not expand the draft board (iPhone Safari
+    // pan raises visualViewport.offsetTop; sizing must key off height only).
+    {
+      const before = await ev<{
+        cellH: number | null;
+        vvH: number;
+        offsetTop: number;
+        innerH: number;
+        lock: boolean;
+      }>(
+        page,
+        `(() => {
+          const root = document.querySelector(".draft-board");
+          return {
+            cellH: root
+              ? parseFloat(getComputedStyle(root).getPropertyValue("--draft-cell-h"))
+              : null,
+            vvH: window.visualViewport ? window.visualViewport.height : window.innerHeight,
+            offsetTop: window.visualViewport ? window.visualViewport.offsetTop : 0,
+            innerH: window.innerHeight,
+            lock: document.documentElement.classList.contains("draft-kb-scroll-lock"),
+          };
+        })()`,
+      );
+      check(
+        "draft board compresses under keyboard",
+        before.cellH != null && before.vvH < before.innerH - 20,
+        `cellH ${before.cellH}, vvH ${before.vvH}/${before.innerH}`,
+      );
+      // Emulator maps window.scrollTo → visualViewport pan while the keyboard is up.
+      await ev(page, "window.scrollTo(0, 180)");
+      await ev(
+        page,
+        `window.visualViewport && window.visualViewport.dispatchEvent(new Event("resize"))`,
+      );
+      await sleep(200);
+      const after = await ev<{
+        cellH: number | null;
+        vvH: number;
+        offsetTop: number;
+        innerH: number;
+        kbOpen: boolean;
+        oldFormulaBottom: number;
+      }>(
+        page,
+        `(() => {
+          const root = document.querySelector(".draft-board");
+          const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+          const offsetTop = window.visualViewport ? window.visualViewport.offsetTop : 0;
+          return {
+            cellH: root
+              ? parseFloat(getComputedStyle(root).getPropertyValue("--draft-cell-h"))
+              : null,
+            vvH,
+            offsetTop,
+            innerH: window.innerHeight,
+            kbOpen: window.__kbTest.state().open,
+            oldFormulaBottom: offsetTop + vvH,
+          };
+        })()`,
+      );
+      check("keyboard stayed open after page scroll", after.kbOpen && after.vvH < after.innerH - 20, `vvH ${after.vvH}`);
+      check(
+        "scroll raised visualViewport.offsetTop (pan)",
+        after.offsetTop > before.offsetTop + 20,
+        `offsetTop ${before.offsetTop} → ${after.offsetTop}`,
+      );
+      check(
+        "old offsetTop+height formula would look nearly closed",
+        after.oldFormulaBottom > after.vvH + 40,
+        `offsetTop+height ${after.oldFormulaBottom}, height ${after.vvH}`,
+      );
+      check(
+        "board stays compressed after page scroll with keyboard up",
+        before.cellH != null &&
+          after.cellH != null &&
+          Math.abs(after.cellH - before.cellH) <= 0.6,
+        `cellH ${before.cellH} → ${after.cellH}`,
+      );
+      // Reset pan so later typing / clearance checks stay honest.
+      await ev(page, "window.scrollTo(0, 0)");
+      await sleep(80);
+    }
+
     const typed = await typeWhileTracing(page, DRAFT_PICK, TYPED, {
       // Two other players lock picks mid-word; then the turn comes to Luke.
       afterKey: async (i) => {
