@@ -245,10 +245,11 @@ export function DiceScene({
         ? `Dice show ${authD1} and ${authD2}, total ${total}`
         : "Two dice ready";
 
-  // One green tray for everyone; coral edge is the only your-turn signal.
+  // One green tray for everyone; coral edge + waiting pulse when others wait on your roll.
   const trayClass = [
     "bean-dice-tray",
     canRoll ? "bean-dice-tray-armed" : "",
+    canRoll ? "btn-waiting-pulse" : "",
     rolling ? "bean-dice-tray-rolling" : "",
     punch ? "bean-dice-tray-punch" : "",
     busted && revealed ? "bean-dice-tray-bust" : "",

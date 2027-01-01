@@ -383,13 +383,15 @@ export function DraftPanel({
         highlightLastPick={quietHold}
       />
       {quietHold && you.isHost ? (
-        <button
-          type="button"
-          className="draft-hold-skip text-sm font-semibold text-[var(--muted)] underline-offset-2 hover:text-[var(--text)] hover:underline"
-          onClick={() => send({ type: "skip_review" })}
-        >
-          Start voting now
-        </button>
+        <div className="phase-sticky-cta draft-hold-cta">
+          <button
+            type="button"
+            className="btn-primary btn-your-turn btn-waiting-pulse w-full"
+            onClick={() => send({ type: "skip_review" })}
+          >
+            Start voting
+          </button>
+        </div>
       ) : null}
     </div>
   );

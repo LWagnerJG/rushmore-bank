@@ -60,6 +60,8 @@ export function VotePanel({
     const p = state.players.find((x) => x.id === id);
     return p?.role === "player" && !done.has(id);
   }).length;
+  // Pulse only when you're the last holdout — room is blocked on you.
+  const lastVoterPulse = canVote && !myVote && waitingCount === 1;
   const waitLine = voteWaitLine({
     twoPlayer,
     votesDone,
@@ -120,6 +122,7 @@ export function VotePanel({
               disabled={!interactive || busy}
               compact={density !== "cozy"}
               density={density}
+              waitingPulse={lastVoterPulse && interactive}
               onSelect={
                 interactive
                   ? () => {
