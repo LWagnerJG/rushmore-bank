@@ -422,7 +422,7 @@ export function DraftPanel({
             className="btn-primary btn-your-turn btn-waiting-pulse w-full"
             onClick={() => send({ type: "skip_review" })}
           >
-            Start voting
+            <span>Start voting</span>
           </button>
         </div>
       ) : null}

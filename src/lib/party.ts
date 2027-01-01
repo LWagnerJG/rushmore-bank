@@ -131,12 +131,31 @@ export function markRoomRemoved(roomCode: string, playerId: string) {
   }
 }
 
+/** Last identity we persisted — skip repeat writes on every WS snapshot. */
+let lastRememberedSessionKey: string | null = null;
+/** Refresh the `at` watermark at most this often when identity is unchanged. */
+const SESSION_AT_REFRESH_MS = 5 * 60 * 1000;
+let lastRememberedAt = 0;
+
 /** Persist membership so brief leaves / app switches can auto-rejoin promptly. */
 export function rememberRoomSession(session: RoomSession) {
   if (typeof window === "undefined") return;
+  const key = roomSessionKey(session.code);
+  const identity = `${session.code}|${session.playerId}|${session.name}|${session.role}`;
+  const now = Date.now();
+  const stillPresent = Boolean(window.sessionStorage.getItem(key));
+  if (
+    stillPresent &&
+    lastRememberedSessionKey === identity &&
+    now - lastRememberedAt < SESSION_AT_REFRESH_MS
+  ) {
+    return;
+  }
+  lastRememberedSessionKey = identity;
+  lastRememberedAt = now;
   const payload = JSON.stringify(session);
-  window.sessionStorage.setItem(roomSessionKey(session.code), payload);
-  window.localStorage.setItem(roomSessionKey(session.code), payload);
+  window.sessionStorage.setItem(key, payload);
+  window.localStorage.setItem(key, payload);
   window.localStorage.setItem(lastPidKey(session.code), session.playerId);
   window.sessionStorage.setItem(sessionPidKey(session.code), session.playerId);
   rememberDisplayName(session.name);

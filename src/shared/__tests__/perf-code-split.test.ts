@@ -29,6 +29,10 @@ describe("perf code splitting", () => {
     expect(room).not.toMatch(
       /import \{ TopicPanel \} from ["']@\/components\/TopicPanel["']/,
     );
+    expect(room).not.toMatch(
+      /import \{ SettingsSheet \} from ["']@\/components\/SettingsSheet["']/,
+    );
+    expect(room).toMatch(/components\/SettingsSheet/);
     // Lobby + Draft stay eager for the join/draft critical path.
     expect(room).toMatch(
       /import \{ LobbyPanel \} from ["']@\/components\/LobbyPanel["']/,

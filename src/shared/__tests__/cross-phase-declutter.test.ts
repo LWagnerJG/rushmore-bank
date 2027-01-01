@@ -35,7 +35,8 @@ describe("cross-phase clutter-cut", () => {
 
   it("topic drops the Four from the bank helper", () => {
     expect(topic).not.toMatch(/Four from the bank/);
-    expect(topic).not.toMatch(/topic-sub/);
+    // Short instruction line is intentional; the old bank helper is not.
+    expect(topic).toMatch(/Vote for a topic/);
   });
 
   it("PlayerRail is the score surface — chrome drops phase+beans outside lobby", () => {

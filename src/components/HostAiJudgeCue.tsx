@@ -3,7 +3,7 @@ import { hostAiCue } from "@/shared/host-ai-cue";
 
 /**
  * Host-only AI judge health row for Settings.
- * Header chrome chip was removed — pre-game status uses HostAiPreGameStatus.
+ * Header chrome chip was removed — Topic Options shows a compact status chip.
  * fallbackReason / model / latency stay in detail for host debug.
  */
 export function HostAiJudgeCue({

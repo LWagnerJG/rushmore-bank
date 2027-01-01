@@ -72,11 +72,13 @@ export const PlayerRail = memo(function PlayerRail({
   const showPotSplit = state.phase === "DICE";
   const wagerTotals = state.phase === "WAGER_SELECTION";
   const count = players.length;
-  const fit = count > 0 && count <= 5;
+  // Fit only when chips truly edge-to-edge without clipping (≤4). At 5+,
+  // prefer compact scroll + edge fade so names aren't half-cut (topic strip).
+  const fit = count > 0 && count <= 4;
   const few = count > 0 && count <= 3;
-  const many = count >= 6;
+  const many = count >= 5;
   const dense = count >= 8;
-  // Edge peeks when tiles can overflow (pot-split 4+, or 6+ seats).
+  // Edge peeks whenever tiles can overflow (5+ seats, or pot-split 4+).
   const scrollable = many || (showPotSplit && count >= 4) || count >= 5;
   const upRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);

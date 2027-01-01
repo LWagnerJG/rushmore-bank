@@ -94,11 +94,11 @@ describe("MotionSettle wiring", () => {
     expect(brandSrc).toMatch(/brand-mark-hero-shine/);
   });
 
-  it("keeps AI judge out of header chrome; host pre-game line is discreet", () => {
+  it("keeps AI judge out of header chrome; host status is Options/Settings only", () => {
     expect(roomSrc).not.toMatch(/HostAiJudgeCue/);
     expect(roomSrc).not.toMatch(/variant="chrome"/);
     expect(cueSrc).not.toMatch(/host-ai-chrome/);
-    expect(lobbySrc).toMatch(/HostAiPreGameStatus/);
+    expect(lobbySrc).not.toMatch(/HostAiPreGameStatus/);
     expect(pregameSrc).toMatch(/\/api\/judge/);
     expect(pregameSrc).not.toMatch(/pulse-soft|animate-/);
   });

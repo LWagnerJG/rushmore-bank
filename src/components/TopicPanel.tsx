@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 import type { TopicScope } from "@/shared/topics";
 import { RULES } from "@/shared/rules";
-import { HostAiPreGameStatus } from "@/components/HostAiPreGameStatus";
+import { hostAiCue } from "@/shared/host-ai-cue";
 
 export function TopicPanel({
   state,
@@ -39,6 +39,17 @@ export function TopicPanel({
   const shortlistPending =
     pendingVibe != null &&
     pendingVibe !== (state.settings.topicVibe ?? "all");
+
+  const seatedCount = useMemo(
+    () => state.players.filter((p) => p.role === "player").length,
+    [state.players],
+  );
+  const votesCast = useMemo(
+    () => Object.values(state.topicVoteCounts).reduce((n, v) => n + v, 0),
+    [state.topicVoteCounts],
+  );
+  const waitingCount = Math.max(0, seatedCount - votesCast);
+  const aiCue = you.isHost ? hostAiCue(state.hostAiJudge) : null;
 
   // Animate only on reroll (options change after first paint) — never on land.
   useEffect(() => {
@@ -121,45 +132,65 @@ export function TopicPanel({
     );
   }
 
+  const title =
+    state.topicRound === shownRounds - 1
+      ? `Final round · ${state.topicRound + 1}/${shownRounds}`
+      : `Topic · ${state.topicRound + 1}/${shownRounds}`;
+
   return (
     <div className="topic-layout">
       <header className="topic-head">
         <div className="topic-head-row">
-          <h2 className="topic-title">
-            {state.topicRound === shownRounds - 1
-              ? `Final round · ${state.topicRound + 1}/${shownRounds}`
-              : `Topic · ${state.topicRound + 1}/${shownRounds}`}
-          </h2>
+          <h2 className="topic-title">{title}</h2>
           {you.isHost ? (
             <button
               type="button"
-              className="topic-reroll-quiet"
-              aria-label="Reroll topics"
-              title="Reroll topics"
+              className="topic-shuffle"
+              aria-label="Shuffle topics"
+              title="Shuffle topics"
               onClick={() => send({ type: "spin_topics" })}
             >
-              ↻
+              <span className="topic-shuffle-icon" aria-hidden="true">
+                ↻
+              </span>
+              <span>Shuffle</span>
             </button>
           ) : null}
         </div>
-        {you.isHost && firstTopicScreen ? (
-          <HostAiPreGameStatus health={state.hostAiJudge} />
-        ) : null}
+        <p className="topic-sub">Vote for a topic</p>
       </header>
 
       {you.isHost ? (
         <div className="topic-options">
-          <button
-            type="button"
-            className="topic-options-toggle"
-            aria-expanded={optionsOpen}
-            onClick={() => setOptionsOpen((o) => !o)}
-          >
-            <span>Options</span>
-            <span className="topic-options-caret" aria-hidden="true">
-              {optionsOpen ? "▴" : "▾"}
-            </span>
-          </button>
+          <div className="topic-options-bar">
+            <button
+              type="button"
+              className="topic-options-toggle"
+              aria-expanded={optionsOpen}
+              onClick={() => setOptionsOpen((o) => !o)}
+            >
+              <span>Options</span>
+              <span className="topic-options-caret" aria-hidden="true">
+                {optionsOpen ? "▴" : "▾"}
+              </span>
+            </button>
+            {aiCue ? (
+              <span
+                className={`topic-ai-chip host-ai-chip host-ai-chip-${aiCue.status}`}
+                title={aiCue.detail}
+                role="status"
+              >
+                <span className="topic-ai-spark" aria-hidden="true">
+                  ✦
+                </span>
+                <span>
+                  {aiCue.status === "fallback" || aiCue.status === "unknown"
+                    ? "AI judge off"
+                    : "AI judge on"}
+                </span>
+              </span>
+            ) : null}
+          </div>
           {optionsOpen ? (
             <div className="topic-options-body">
               {canPickRounds ? (
@@ -232,6 +263,9 @@ export function TopicPanel({
                   );
                 })}
               </div>
+              <p className="topic-options-ai-hint">
+                AI judge details live in Settings.
+              </p>
             </div>
           ) : null}
         </div>
@@ -244,6 +278,7 @@ export function TopicPanel({
         {state.topicOptions.map((t) => {
           const votes = state.topicVoteCounts[t.id] ?? 0;
           const selected = myVote === t.id;
+          const voteLabel = votes === 1 ? "1 vote" : `${votes} votes`;
           return (
             <button
               key={t.id}
@@ -253,9 +288,12 @@ export function TopicPanel({
               disabled={
                 you.role !== "player" || shortlistPending || refreshing
               }
+              aria-pressed={selected}
             >
               <span className="topic-choice-text">{t.text}</span>
-              <span className="topic-choice-votes tabular-nums">{votes}</span>
+              <span className="topic-choice-votes-label tabular-nums">
+                {voteLabel}
+              </span>
               {selected && t.scopeBoundary ? (
                 <span className="topic-choice-scope">{t.scopeBoundary}</span>
               ) : null}
@@ -265,23 +303,41 @@ export function TopicPanel({
 
         {/* 5th choice — opens the custom form at the top of the panel */}
         {you.isHost ? (
-          <div className="topic-choice topic-choice-custom">
-            <button
-              type="button"
-              className="topic-choice-custom-toggle"
-              onClick={() => setCustomOpen(true)}
-            >
-              <span className="topic-choice-text">Write your own…</span>
-              <span className="topic-choice-hint">Custom</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            className="topic-choice topic-choice-write"
+            onClick={() => setCustomOpen(true)}
+          >
+            <span className="topic-choice-write-icon" aria-hidden="true">
+              +
+            </span>
+            <span className="topic-choice-write-text">Write your own</span>
+          </button>
         ) : (
-          <div className="topic-choice topic-choice-custom topic-choice-custom-locked">
-            <span className="topic-choice-text">Write your own…</span>
-            <span className="topic-choice-hint">Host</span>
+          <div
+            className="topic-choice topic-choice-write topic-choice-write-locked"
+            aria-disabled="true"
+          >
+            <span className="topic-choice-write-icon" aria-hidden="true">
+              +
+            </span>
+            <span className="topic-choice-write-text">Write your own</span>
+            <span className="topic-choice-write-meta">Host</span>
           </div>
         )}
       </div>
+
+      {waitingCount > 0 ? (
+        <p className="topic-waiting" role="status">
+          {myVote
+            ? `Waiting on ${waitingCount} player${waitingCount === 1 ? "" : "s"}`
+            : `${votesCast}/${seatedCount} voted`}
+        </p>
+      ) : votesCast > 0 ? (
+        <p className="topic-waiting topic-waiting-done" role="status">
+          Everyone’s in
+        </p>
+      ) : null}
     </div>
   );
 }

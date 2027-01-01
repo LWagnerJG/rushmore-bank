@@ -401,7 +401,10 @@ export function useGameRoom(
           }
           if (incoming != null) stateVersionRef.current = incoming;
           phaseRef.current = msg.state.phase;
-          setState((prev) => mergePublicState(prev, msg.state));
+          setState((prev) => {
+            const merged = mergePublicState(prev, msg.state);
+            return merged === prev ? prev : merged;
+          });
           setYouId((prev) => (prev === msg.youId ? prev : msg.youId));
           if (msg.state.phaseRevision !== phaseRevisionRef.current) {
             phaseRevisionRef.current = msg.state.phaseRevision;
@@ -420,6 +423,7 @@ export function useGameRoom(
             const role = me.role === "spectator" ? "spectator" : "player";
             membershipRef.current = { name: me.name, role };
             pendingJoin.current = { name: me.name, role };
+            // rememberRoomSession gates repeat writes — safe on every snapshot.
             rememberRoomSession({
               code,
               name: me.name,
@@ -526,22 +530,28 @@ export function useGameRoom(
     [socket, seatContested, forceReconnect],
   );
 
-  // Resume: resync immediately. Only tear down the socket when it looks dead
-  // (iOS can leave readyState OPEN on a corpse — ping/pong catches that).
+  // Resume: coalesce iOS visibility+pageshow+focus into one resync/ping.
+  // Only tear down the socket when it looks dead (iOS can leave readyState
+  // OPEN on a corpse — ping/pong catches that).
   useEffect(() => {
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
     const resume = () => {
-      const open =
-        typeof WebSocket !== "undefined" &&
-        socket.readyState === WebSocket.OPEN;
-      if (open && !socketLooksDead(lastPongAtRef.current)) {
-        send({
-          type: "resync",
-          lastVersion: stateVersionRef.current ?? undefined,
-        });
-        send(makePing());
-        return;
-      }
-      forceReconnect();
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        resumeTimer = null;
+        const open =
+          typeof WebSocket !== "undefined" &&
+          socket.readyState === WebSocket.OPEN;
+        if (open && !socketLooksDead(lastPongAtRef.current)) {
+          send({
+            type: "resync",
+            lastVersion: stateVersionRef.current ?? undefined,
+          });
+          send(makePing());
+          return;
+        }
+        forceReconnect();
+      }, 120);
     };
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
@@ -561,6 +571,7 @@ export function useGameRoom(
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("focus", onFocus);
     return () => {
+      if (resumeTimer) clearTimeout(resumeTimer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("pageshow", onPageShow);
@@ -653,15 +664,8 @@ export function useGameRoom(
     [send, code, playerId, seatContested],
   );
 
-  // Host heartbeat for failover
-  useEffect(() => {
-    const you = state?.players.find((p) => p.id === youId);
-    if (!you?.isHost || !connected || removed) return;
-    const t = setInterval(() => {
-      send({ type: "host_heartbeat" });
-    }, 8000);
-    return () => clearInterval(t);
-  }, [state?.players, youId, connected, removed, send]);
+  // Host liveness: SYNC pings already refresh hostLastSeenAt on the server.
+  // A separate 8s host_heartbeat interval was redundant wake work on phones.
 
   const you = state?.players.find((p) => p.id === youId) ?? null;
 

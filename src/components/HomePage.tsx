@@ -13,7 +13,6 @@ import { AddToHomeScreen } from "@/components/AddToHomeScreen";
 import { BrandMark } from "@/components/BrandMark";
 import { MotionSettle } from "@/components/MotionSettle";
 import { BeanAvatar } from "@/components/BeanAvatar";
-import { SettingsSheet } from "@/components/SettingsSheet";
 import {
   CREATE_INTENT_KEY,
   hasContinuedCreateInBrowser,
@@ -42,6 +41,10 @@ import { loadAvatarId } from "@/lib/avatar-prefs";
 import { pullProfileStatsFromServer } from "@/lib/profile-stats";
 import { StatsMergePrompt } from "@/components/StatsMergePrompt";
 
+const SettingsSheet = dynamic(
+  () =>
+    import("@/components/SettingsSheet").then((m) => m.SettingsSheet),
+);
 const DiagPanel = dynamic(
   () => import("@/components/DiagPanel").then((m) => m.DiagPanel),
   { ssr: false },

@@ -891,9 +891,9 @@ async function topicScenario(browser: Browser, p: Profile, dir: string) {
   const bots: SmokeClient[] = [];
   try {
     await startRoom(page, bots, roomCode());
-    await page.locator(".topic-choice-custom-toggle").waitFor();
+    await page.locator(".topic-choice-write").waitFor();
     await sleep(900);
-    await page.tap(".topic-choice-custom-toggle");
+    await page.tap(".topic-choice-write");
     await page.locator(TOPIC_CUSTOM.input).waitFor();
     // The toggle tap autofocuses the field; start from a closed keyboard.
     await sleep(600);

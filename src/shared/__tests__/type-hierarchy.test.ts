@@ -84,7 +84,11 @@ describe("type hierarchy — one hero per screen", () => {
   it("uses topic/phase titles as display heroes (not ad-hoc rem sizes)", () => {
     const topicTitle =
       css.match(/\.topic-title\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(topicTitle).toMatch(/font-size:\s*var\(--text-display\)/);
+    // Topic uses a named tighter display token so the header doesn’t dwarf the strip.
+    expect(topicTitle).toMatch(
+      /font-size:\s*var\(--text-topic-display|--text-display\)/,
+    );
+    expect(css).toMatch(/--text-topic-display:/);
     expect(topic).toMatch(/topic-title/);
     const diceTitle =
       css.match(/\.dice-up-title\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
