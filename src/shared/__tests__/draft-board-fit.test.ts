@@ -95,7 +95,7 @@ describe("draft board fit (no scroll, one row per player)", () => {
     expect(packed.nameColW).toBeLessThan(cozy.nameColW);
   });
 
-  it("reads visualViewport bottom for keyboard-aware available height", () => {
+  it("reads visualViewport height for keyboard-aware available height", () => {
     expect(
       visualViewportBottomPx({
         innerHeight: 667,
@@ -103,12 +103,20 @@ describe("draft board fit (no scroll, one row per player)", () => {
         visualViewportOffsetTop: 0,
       }),
     ).toBe(360);
+    // offsetTop must NOT inflate the bottom (iOS pan-with-keyboard bug).
+    expect(
+      visualViewportBottomPx({
+        innerHeight: 844,
+        visualViewportHeight: 464,
+        visualViewportOffsetTop: 300,
+      }),
+    ).toBe(464);
     expect(
       availableDraftBoardHeightPx({
         boardTop: 200,
         innerHeight: 667,
         visualViewportHeight: 360,
-        visualViewportOffsetTop: 0,
+        visualViewportOffsetTop: 200,
         bottomPad: 8,
       }),
     ).toBe(152);

@@ -33,6 +33,8 @@ import {
   draftBoardFitStyleOrBase,
   fitNearlyEqual,
   initialDraftBoardFit,
+  keyboardVisualViewportState,
+  latchBoardTopPx,
   prefersReducedMotion,
   readVirtualKeyboardHeightPx,
   stepDraftBoardFitDisplay,
@@ -151,8 +153,9 @@ export const DraftBoard = memo(function DraftBoard({
   }, []);
 
   // Track the keyboard with a rAF-driven CSS-var tween (no React re-renders).
-  // visualViewport resize/scroll on iOS Safari; VirtualKeyboard geometrychange
-  // on Android Chrome when exposed. prefers-reduced-motion snaps.
+  // Size from visualViewport **height** vs layout (never offsetTop / scroll).
+  // visualViewport resize + VirtualKeyboard geometrychange; scroll ignored.
+  // prefers-reduced-motion snaps.
   useLayoutEffect(() => {
     const root = rootRef.current;
     const measureEl = measureRef.current;
@@ -160,6 +163,7 @@ export const DraftBoard = memo(function DraftBoard({
 
     let raf = 0;
     let running = false;
+    let latchedBoardTop: number | null = null;
     // Seat-count changes reset chrome so dense boards don't inherit tall type.
     chromeFitRef.current = initialDraftBoardFit(seats.length);
     displayedFitRef.current = chromeFitRef.current;
@@ -170,16 +174,32 @@ export const DraftBoard = memo(function DraftBoard({
       applyDraftBoardFitVars(root, fit);
     };
 
+    const setKbScrollLock = (on: boolean) => {
+      document.documentElement.classList.toggle("draft-kb-scroll-lock", on);
+    };
+
     const readTarget = (): DraftBoardFit => {
-      const top = measureEl.getBoundingClientRect().top;
+      const measuredTop = measureEl.getBoundingClientRect().top;
       const vk = (
         navigator as Navigator & { virtualKeyboard?: VirtualKeyboardLike }
       ).virtualKeyboard;
-      const available = availableDraftBoardHeightPx({
-        boardTop: top,
+      const vvState = keyboardVisualViewportState({
         innerHeight: window.innerHeight,
         visualViewportHeight: window.visualViewport?.height,
-        visualViewportOffsetTop: window.visualViewport?.offsetTop,
+      });
+      const topLatch = latchBoardTopPx({
+        measuredTop,
+        latchedTop: latchedBoardTop,
+        keyboardOpen: vvState.keyboardOpen,
+      });
+      latchedBoardTop = topLatch.latchedTop;
+      setKbScrollLock(vvState.keyboardOpen);
+
+      const available = availableDraftBoardHeightPx({
+        boardTop: topLatch.boardTop,
+        innerHeight: window.innerHeight,
+        // Height only — never offsetTop — so a pan cannot inflate the budget.
+        visualViewportHeight: vvState.bottomPx,
         virtualKeyboardHeight: readVirtualKeyboardHeightPx(vk),
       });
       const measured = computeDraftBoardFit({
@@ -252,8 +272,12 @@ export const DraftBoard = memo(function DraftBoard({
     const ro = new ResizeObserver(scheduleTarget);
     ro.observe(measureEl);
     window.addEventListener("resize", scheduleTarget);
+    // Height changes only — ignore visualViewport "scroll" (offsetTop pans).
     window.visualViewport?.addEventListener("resize", scheduleTarget);
-    window.visualViewport?.addEventListener("scroll", scheduleTarget);
+    // Blur / focus can recover height without a resize in some WebKit builds.
+    const onFocusChange = () => scheduleTarget();
+    document.addEventListener("focusin", onFocusChange);
+    document.addEventListener("focusout", onFocusChange);
 
     const vk = (
       navigator as Navigator & { virtualKeyboard?: VirtualKeyboardLike }
@@ -265,8 +289,10 @@ export const DraftBoard = memo(function DraftBoard({
       ro.disconnect();
       window.removeEventListener("resize", scheduleTarget);
       window.visualViewport?.removeEventListener("resize", scheduleTarget);
-      window.visualViewport?.removeEventListener("scroll", scheduleTarget);
+      document.removeEventListener("focusin", onFocusChange);
+      document.removeEventListener("focusout", onFocusChange);
       vk?.removeEventListener?.("geometrychange", scheduleTarget);
+      setKbScrollLock(false);
     };
   }, [seats.length, state.phase, state.starterOffset]);
 

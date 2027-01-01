@@ -12,6 +12,8 @@ import {
   DRAFT_FIT_FOLLOW,
   fitNearlyEqual,
   keyboardAwareViewportBottomPx,
+  keyboardVisualViewportState,
+  latchBoardTopPx,
   lerpDraftBoardFit,
   prefersReducedMotion,
   stepDraftBoardFitDisplay,
@@ -24,6 +26,10 @@ const board = readFileSync(
 const css = readFileSync(resolve(__dirname, "../../app/globals.css"), "utf8");
 const layout = readFileSync(
   resolve(__dirname, "../../app/layout.tsx"),
+  "utf8",
+);
+const iosKeyboardE2e = readFileSync(
+  resolve(__dirname, "../../../scripts/verify-ios-keyboard.ts"),
   "utf8",
 );
 
@@ -117,6 +123,69 @@ describe("draft board keyboard-smooth fit", () => {
         virtualKeyboardHeight: 0,
       }),
     ).toBe(460);
+    // Pan/scroll offsetTop must not look like the keyboard closed.
+    expect(
+      keyboardAwareViewportBottomPx({
+        innerHeight: 844,
+        visualViewportHeight: 464,
+        visualViewportOffsetTop: 300,
+        virtualKeyboardHeight: 0,
+      }),
+    ).toBe(464);
+  });
+
+  it("keys keyboard open off height only; freezes boardTop while open", () => {
+    const open = keyboardVisualViewportState({
+      innerHeight: 844,
+      visualViewportHeight: 464,
+    });
+    expect(open.keyboardOpen).toBe(true);
+    expect(open.bottomPx).toBe(464);
+
+    // Same height after a pan — still open; bottom unchanged.
+    const scrolled = keyboardVisualViewportState({
+      innerHeight: 844,
+      visualViewportHeight: 464,
+    });
+    expect(scrolled.keyboardOpen).toBe(true);
+    expect(scrolled.bottomPx).toBe(464);
+
+    // Closing slide: follow live height 1:1 (smooth expand).
+    const midClose = keyboardVisualViewportState({
+      innerHeight: 844,
+      visualViewportHeight: 600,
+    });
+    expect(midClose.keyboardOpen).toBe(true);
+    expect(midClose.bottomPx).toBe(600);
+
+    // Height recovered → closed.
+    const closed = keyboardVisualViewportState({
+      innerHeight: 844,
+      visualViewportHeight: 844,
+    });
+    expect(closed.keyboardOpen).toBe(false);
+    expect(closed.bottomPx).toBe(844);
+
+    const topOpen = latchBoardTopPx({
+      measuredTop: 210,
+      latchedTop: null,
+      keyboardOpen: true,
+    });
+    expect(topOpen.boardTop).toBe(210);
+    // Board slides up in visual coords (scroll) — keep the larger top.
+    const topScrolled = latchBoardTopPx({
+      measuredTop: 40,
+      latchedTop: topOpen.latchedTop,
+      keyboardOpen: true,
+    });
+    expect(topScrolled.boardTop).toBe(210);
+    const topClosed = latchBoardTopPx({
+      measuredTop: 40,
+      latchedTop: topScrolled.latchedTop,
+      keyboardOpen: false,
+    });
+    expect(topClosed.latchedTop).toBeNull();
+    expect(topClosed.boardTop).toBe(40);
   });
 
   it("wires rAF smooth tracking + chrome lock + reduced-motion", () => {
@@ -124,18 +193,26 @@ describe("draft board keyboard-smooth fit", () => {
     expect(board).toMatch(/applyDraftBoardFitVars/);
     expect(board).toMatch(/applyKeyboardHeightFit/);
     expect(board).toMatch(/clampFitHeightToAvailable/);
+    expect(board).toMatch(/keyboardVisualViewportState/);
+    expect(board).toMatch(/latchBoardTopPx/);
     expect(board).toMatch(/chromeFitRef/);
     expect(board).toMatch(/stepDraftBoardFitDisplay/);
     expect(board).toMatch(/prefersReducedMotion/);
     expect(board).toMatch(/geometrychange/);
     expect(board).toMatch(/virtualKeyboard/);
     expect(board).toMatch(/requestAnimationFrame/);
+    expect(board).toMatch(/draft-kb-scroll-lock/);
+    // Must not size on visualViewport scroll / offsetTop pans.
+    expect(board).not.toMatch(/addEventListener\("scroll"/);
     expect(board).not.toMatch(/setFit\(/);
     expect(css).toMatch(/data-draft-fit-smooth/);
+    expect(css).toMatch(/draft-kb-scroll-lock/);
     expect(css).toMatch(
       /prefers-reduced-motion:\s*reduce[\s\S]*?data-draft-fit-smooth/,
     );
     expect(layout).toMatch(/interactiveWidget:\s*"resizes-visual"/);
+    expect(iosKeyboardE2e).toMatch(/board stays compressed after page scroll/);
+    expect(iosKeyboardE2e).toMatch(/window\.scrollTo\(0, 180\)/);
     expect(prefersReducedMotion(() => ({ matches: true }) as MediaQueryList)).toBe(
       true,
     );

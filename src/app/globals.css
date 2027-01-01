@@ -228,6 +228,24 @@ html.party-on body::before {
 }
 
 /*
+ * While the draft keyboard is up, lock shell scrollports so a finger-drag
+ * cannot pan the page and inflate the board's available height. Sizing itself
+ * already ignores visualViewport offsetTop / scroll; this is belt-and-suspenders
+ * for real iPhone Safari.
+ */
+html.draft-kb-scroll-lock,
+html.draft-kb-scroll-lock body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+html.draft-kb-scroll-lock .app-shell-scroll,
+html.draft-kb-scroll-lock .room-phase-scroll {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+/*
  * Disconnect shield — covers phase content only (no blur, no hard band).
  * Blocks taps while PartySocket retries with short backoff.
  */

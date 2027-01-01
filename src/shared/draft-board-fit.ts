@@ -251,25 +251,21 @@ export function draftBoardFitStyle(
 }
 
 /**
- * Visible bottom edge of the visual viewport in layout coordinates.
- * Matches iOS keyboard: layout viewport stays tall; visualViewport shrinks.
+ * Visible bottom for board fit from visualViewport **height** vs the layout
+ * viewport. Intentionally ignores `offsetTop` / scroll: on iOS Safari a page
+ * pan with the keyboard still up raises offsetTop until offsetTop+height ≈
+ * innerHeight, which falsely looks like the keyboard closed.
+ *
+ * Keyboard occlusion = innerHeight − visualViewport.height.
+ * `visualViewportOffsetTop` is accepted for call-site compat and ignored.
  */
 export function visualViewportBottomPx(input: {
   innerHeight: number;
   visualViewportHeight?: number | null;
+  /** Ignored — kept so callers can pass the live sample without branching. */
   visualViewportOffsetTop?: number | null;
 }): number {
   const vvH = input.visualViewportHeight;
-  const vvTop = input.visualViewportOffsetTop;
-  if (
-    typeof vvH === "number" &&
-    Number.isFinite(vvH) &&
-    vvH > 0 &&
-    typeof vvTop === "number" &&
-    Number.isFinite(vvTop)
-  ) {
-    return vvTop + vvH;
-  }
   if (typeof vvH === "number" && Number.isFinite(vvH) && vvH > 0) {
     return vvH;
   }
@@ -281,6 +277,7 @@ export function availableDraftBoardHeightPx(input: {
   boardTop: number;
   innerHeight: number;
   visualViewportHeight?: number | null;
+  /** Ignored for sizing — see visualViewportBottomPx. */
   visualViewportOffsetTop?: number | null;
   /** navigator.virtualKeyboard.boundingRect.height when present. */
   virtualKeyboardHeight?: number | null;
