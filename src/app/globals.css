@@ -960,16 +960,14 @@ html.party-on .btn-primary[aria-disabled="true"] {
   }
 }
 
-.btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done) {
+.btn-waiting-pulse {
   /* Static ring — never animate transform on the control itself. */
   position: relative;
   isolation: isolate;
   overflow: visible;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 34%, transparent);
 }
-.btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(
-    .btn-done
-  )::after {
+.btn-waiting-pulse::after {
   content: "";
   position: absolute;
   inset: -5px;
@@ -980,23 +978,25 @@ html.party-on .btn-primary[aria-disabled="true"] {
   animation: coral-waiting-glow 1.75s ease-in-out infinite;
   pointer-events: none;
 }
-
-.btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done):active::after {
+.btn-waiting-pulse:active::after {
   animation: none;
   opacity: 0.18;
 }
+/* Call sites drop the class when done/disabled; belt-and-suspenders: */
+.btn-waiting-pulse.btn-done,
+.btn-waiting-pulse.btn-done::after {
+  box-shadow: none;
+  animation: none;
+  content: none;
+}
 
-.rushmore-card-waiting-pulse:not(.rushmore-card-disabled):not(
-    .rushmore-card-selected
-  ) {
+.rushmore-card-waiting-pulse {
   position: relative;
   isolation: isolate;
   overflow: visible;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 28%, transparent);
 }
-.rushmore-card-waiting-pulse:not(.rushmore-card-disabled):not(
-    .rushmore-card-selected
-  )::after {
+.rushmore-card-waiting-pulse::after {
   content: "";
   position: absolute;
   inset: -4px;
@@ -1006,6 +1006,14 @@ html.party-on .btn-primary[aria-disabled="true"] {
   opacity: 0.2;
   animation: coral-waiting-glow 1.75s ease-in-out infinite;
   pointer-events: none;
+}
+.rushmore-card-waiting-pulse.rushmore-card-selected,
+.rushmore-card-waiting-pulse.rushmore-card-disabled,
+.rushmore-card-waiting-pulse.rushmore-card-selected::after,
+.rushmore-card-waiting-pulse.rushmore-card-disabled::after {
+  box-shadow: none;
+  animation: none;
+  content: none;
 }
 
 .rushmore-card-your-turn {
@@ -1054,11 +1062,6 @@ html.party-on .btn-primary[aria-disabled="true"] {
   .rushmore-card-waiting-pulse::after {
     animation: none !important;
     transform: none;
-  }
-  .btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done)::after,
-  .rushmore-card-waiting-pulse:not(.rushmore-card-disabled):not(
-      .rushmore-card-selected
-    )::after {
     content: none;
   }
 }

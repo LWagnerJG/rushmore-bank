@@ -24,26 +24,20 @@ describe("waiting-on-you coral CTA pulse + pin", () => {
     // Breathe lives on ::after — the control box stays transform-static
     // so Playwright clicks stay stable (no “element is not stable”).
     expect(css).toMatch(
-      /\.btn-waiting-pulse[^{]*::after[\s\S]*?animation:\s*coral-waiting-glow\s+1\.75s/,
+      /\.btn-waiting-pulse::after\s*\{[\s\S]*?animation:\s*coral-waiting-glow\s+1\.75s/,
     );
     expect(css).toMatch(
       /prefers-reduced-motion:\s*reduce[\s\S]*?\.btn-waiting-pulse::after/,
     );
   });
 
-  it("keeps the control transform-static; glow stops when disabled/done/active", () => {
-    expect(css).toMatch(
-      /\.btn-waiting-pulse:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(\.btn-done\)/,
-    );
+  it("keeps the control transform-static; glow stops when done/active", () => {
     const btnRule =
-      css.match(
-        /\.btn-waiting-pulse:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(\.btn-done\)\s*\{[\s\S]*?\n\}/,
-      )?.[0] ?? "";
+      css.match(/\.btn-waiting-pulse\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
     expect(btnRule).not.toMatch(/animation:/);
     expect(btnRule).toMatch(/box-shadow:/);
-    expect(css).toMatch(
-      /\.btn-waiting-pulse[^\{]*:active::after[\s\S]*?animation:\s*none/,
-    );
+    expect(css).toMatch(/\.btn-waiting-pulse:active::after[\s\S]*?animation:\s*none/);
+    expect(css).toMatch(/\.btn-waiting-pulse\.btn-done/);
   });
 
   it("wires pulse onto every waiting-on-you coral CTA", () => {
