@@ -14,26 +14,36 @@ const dice = read("../../components/DicePanel.tsx");
 const room = read("../../components/RoomClient.tsx");
 
 describe("waiting-on-you coral CTA pulse + pin", () => {
-  it("defines a gentle ~1.5–2s breathe loop with reduced-motion fallback", () => {
-    expect(css).toMatch(/@keyframes\s+coral-waiting-scale/);
+  it("defines a gentle ~1.5–2s glow loop with reduced-motion fallback", () => {
+    expect(css).toMatch(/@keyframes\s+coral-waiting-glow/);
     expect(css).toMatch(/\.btn-waiting-pulse/);
-    const scale =
-      css.match(/@keyframes\s+coral-waiting-scale\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(scale).toMatch(/scale\(1/);
-    expect(scale).not.toMatch(/box-shadow|filter:\s*blur|opacity/);
+    const glow =
+      css.match(/@keyframes\s+coral-waiting-glow\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(glow).toMatch(/opacity/);
+    expect(glow).toMatch(/scale\(1/);
+    // Breathe lives on ::after — the control box stays transform-static
+    // so Playwright clicks stay stable (no “element is not stable”).
     expect(css).toMatch(
-      /animation:\s*coral-waiting-scale\s+1\.75s\s+ease-in-out\s+infinite/,
+      /\.btn-waiting-pulse[^{]*::after[\s\S]*?animation:\s*coral-waiting-glow\s+1\.75s/,
     );
     expect(css).toMatch(
-      /prefers-reduced-motion:\s*reduce[\s\S]*?\.btn-waiting-pulse/,
+      /prefers-reduced-motion:\s*reduce[\s\S]*?\.btn-waiting-pulse::after/,
     );
   });
 
-  it("stops pulsing when disabled, done, or active", () => {
+  it("keeps the control transform-static; glow stops when disabled/done/active", () => {
     expect(css).toMatch(
       /\.btn-waiting-pulse:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(\.btn-done\)/,
     );
-    expect(css).toMatch(/\.btn-waiting-pulse[^\{]*:active[\s\S]*?animation:\s*none/);
+    const btnRule =
+      css.match(
+        /\.btn-waiting-pulse:not\(:disabled\):not\(\[aria-disabled="true"\]\):not\(\.btn-done\)\s*\{[\s\S]*?\n\}/,
+      )?.[0] ?? "";
+    expect(btnRule).not.toMatch(/animation:/);
+    expect(btnRule).toMatch(/box-shadow:/);
+    expect(css).toMatch(
+      /\.btn-waiting-pulse[^\{]*:active::after[\s\S]*?animation:\s*none/,
+    );
   });
 
   it("wires pulse onto every waiting-on-you coral CTA", () => {

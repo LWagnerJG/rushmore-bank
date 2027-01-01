@@ -944,35 +944,68 @@ html.party-on .btn-primary[aria-disabled="true"] {
 }
 
 /*
- * Waiting-on-you pulse — compositor-only transform breathe (~1.75s).
- * Soft static coral ring for glow without animating box-shadow/filter.
- * Stops when disabled / done / reduced-motion.
+ * Waiting-on-you pulse — breathe on a ::after halo only.
+ * The button/card box stays transform-static so Playwright (and taps) see a
+ * stable hit target; glow is opacity + scale on the pseudo-element.
  */
-@keyframes coral-waiting-scale {
+@keyframes coral-waiting-glow {
   0%,
   100% {
+    opacity: 0.22;
     transform: scale(1);
   }
   50% {
-    transform: scale(1.02);
+    opacity: 0.62;
+    transform: scale(1.06);
   }
 }
 
 .btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done) {
-  animation: coral-waiting-scale 1.75s ease-in-out infinite;
+  /* Static ring — never animate transform on the control itself. */
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 34%, transparent);
 }
+.btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(
+    .btn-done
+  )::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--coral) 42%, transparent);
+  opacity: 0.22;
+  animation: coral-waiting-glow 1.75s ease-in-out infinite;
+  pointer-events: none;
+}
 
-.btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done):active {
+.btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done):active::after {
   animation: none;
-  transform: scale(0.98);
+  opacity: 0.18;
 }
 
 .rushmore-card-waiting-pulse:not(.rushmore-card-disabled):not(
     .rushmore-card-selected
   ) {
-  animation: coral-waiting-scale 1.75s ease-in-out infinite;
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 28%, transparent);
+}
+.rushmore-card-waiting-pulse:not(.rushmore-card-disabled):not(
+    .rushmore-card-selected
+  )::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--coral) 32%, transparent);
+  opacity: 0.2;
+  animation: coral-waiting-glow 1.75s ease-in-out infinite;
+  pointer-events: none;
 }
 
 .rushmore-card-your-turn {
@@ -1017,17 +1050,16 @@ html.party-on .btn-primary[aria-disabled="true"] {
   .btn-your-turn::before,
   .rushmore-card-your-turn::before,
   .bean-dice-tray-armed::before,
-  .btn-waiting-pulse,
-  .rushmore-card-waiting-pulse {
+  .btn-waiting-pulse::after,
+  .rushmore-card-waiting-pulse::after {
     animation: none !important;
     transform: none;
   }
-  .btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done),
+  .btn-waiting-pulse:not(:disabled):not([aria-disabled="true"]):not(.btn-done)::after,
   .rushmore-card-waiting-pulse:not(.rushmore-card-disabled):not(
       .rushmore-card-selected
-    ) {
-    /* Keep the soft ring; drop the breathe */
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--coral) 32%, transparent);
+    )::after {
+    content: none;
   }
 }
 
