@@ -175,7 +175,7 @@ export function RoomClient({
 
   const phase: Phase | null = state?.phase ?? null;
   const partyOn = state?.settings.partyMode === true;
-  // If Sound was left on, arm the next tap to unlock AudioContext (iOS).
+  // Sounds & haptics default on — arm the next tap to unlock AudioContext (iOS).
   useEffect(() => {
     if (isSoundEnabled()) armGestureUnlock();
   }, []);

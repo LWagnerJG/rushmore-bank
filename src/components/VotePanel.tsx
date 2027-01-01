@@ -5,6 +5,7 @@ import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 import { rosterDensity } from "@/shared/roster-density";
 import { cueYourTurn } from "@/lib/your-turn";
+import { triggerGameCue } from "@/lib/game-cues";
 import { RushmoreCard } from "@/components/RushmoreCard";
 import { TimerPill } from "@/components/TimerPill";
 import { nameWithYouSuffix } from "@/shared/you-label";
@@ -128,6 +129,7 @@ export function VotePanel({
                   ? () => {
                       if (busy || you.role !== "player") return;
                       setBusy(true);
+                      triggerGameCue({ type: "vote_submit" });
                       send({ type: "submit_vote", targetPlayerId: pid });
                       if (busyTimerRef.current) clearTimeout(busyTimerRef.current);
                       busyTimerRef.current = setTimeout(() => setBusy(false), 400);

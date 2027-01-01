@@ -14,9 +14,13 @@ import {
   type DieFace,
 } from "@/shared/engine/die-face";
 import { SCRAMBLE_TICK_MS } from "@/shared/engine/dice-scramble";
-import { ensureAudio, playSfx } from "@/lib/sfx";
+import { ensureAudio } from "@/lib/sfx";
 import { feedback } from "@/lib/feedback";
-import { haptic } from "@/lib/haptics";
+import {
+  isSpecialDiceResult,
+  triggerGameCue,
+} from "@/lib/game-cues";
+import { shouldPlayRollCue } from "@/lib/cue-freshness";
 
 /**
  * Flat 2D pip die — one validated face (1–6) or blank.
@@ -116,6 +120,7 @@ export function DiceScene({
   onRoll,
   busted,
   firstRollHint = false,
+  localRoller = false,
 }: {
   broadcast: PublicDiceBroadcast | null;
   reducedMotion: boolean;
@@ -124,6 +129,8 @@ export function DiceScene({
   busted?: boolean;
   /** TAP chip on the first personal roll only. */
   firstRollHint?: boolean;
+  /** True when this client is the current roller — full rattle; others get soft settle only. */
+  localRoller?: boolean;
 }) {
   const sounded = useRef<string | null>(null);
   const rollStarted = useRef<string | null>(null);
@@ -184,7 +191,7 @@ export function DiceScene({
   const paintD1 = tray.paintD1;
   const paintD2 = tray.paintD2;
 
-  // Settle punch / haptics once per rollId — ≤240ms.
+  // Settle punch once per rollId — ≤240ms. Haptics ride with settle SFX below.
   useEffect(() => {
     if (!revealed || !rollId || authD1 == null || authD2 == null) return;
     if (settleRollId.current === rollId) return;
@@ -193,24 +200,45 @@ export function DiceScene({
 
     const kick = window.setTimeout(() => {
       setPunch(true);
-      // Haptic only here — SFX fires in the settle effect below (debounced).
-      haptic(busted ? "bust" : "dice_settle");
     }, 0);
     const clearPunch = window.setTimeout(() => setPunch(false), 240);
     return () => {
       window.clearTimeout(kick);
       window.clearTimeout(clearPunch);
     };
-  }, [revealed, rollId, authD1, authD2, reducedMotion, busted]);
+  }, [revealed, rollId, authD1, authD2, reducedMotion]);
 
-  // Tumble SFX — setInterval instead of perpetual rAF. Lazy AudioContext.
+  // Tumble SFX — local roller only; skip historical reconnect snapshots.
   useEffect(() => {
     if (phase.kind !== "tumbling" || !rollId || reducedMotion) return;
+    if (!broadcast) return;
+    if (
+      !shouldPlayRollCue({
+        rollId,
+        animStartedAt: broadcast.animStartedAt,
+        animSettleAt: broadcast.animSettleAt,
+        revealed: broadcast.revealed,
+      })
+    ) {
+      rollStarted.current = rollId;
+      return;
+    }
+    if (!localRoller) {
+      rollStarted.current = rollId;
+      return;
+    }
 
     if (rollStarted.current !== rollId) {
       rollStarted.current = rollId;
       void ensureAudio().then(() => {
-        playSfx("dice_tick");
+        triggerGameCue({
+          type: "roll_tumble",
+          local: true,
+          rollId,
+          animStartedAt: broadcast.animStartedAt,
+          animSettleAt: broadcast.animSettleAt,
+          revealed: false,
+        });
       });
     }
 
@@ -218,18 +246,48 @@ export function DiceScene({
       const now = Date.now();
       if (now - lastTick.current > 150) {
         lastTick.current = now;
-        playSfx("dice_tick");
+        triggerGameCue({
+          type: "roll_tumble",
+          local: true,
+          rollId,
+          animStartedAt: broadcast.animStartedAt,
+          animSettleAt: broadcast.animSettleAt,
+          revealed: false,
+        });
       }
     }, 150);
     return () => window.clearInterval(id);
-  }, [phase.kind, rollId, reducedMotion]);
+  }, [phase.kind, rollId, reducedMotion, localRoller, broadcast]);
 
   useEffect(() => {
     if (!revealed || !rollId || sounded.current === rollId) return;
     if (authD1 == null || authD2 == null) return;
+    if (!broadcast) return;
     sounded.current = rollId;
-    playSfx(busted ? "bust" : "dice_settle");
-  }, [revealed, rollId, authD1, authD2, busted]);
+    const special = isSpecialDiceResult({
+      busted: Boolean(busted),
+      isDoubles: authD1 === authD2,
+      total: authD1 + authD2,
+    });
+    triggerGameCue({
+      type: "roll_settle",
+      local: localRoller,
+      rollId,
+      animStartedAt: broadcast.animStartedAt,
+      animSettleAt: broadcast.animSettleAt,
+      revealed: true,
+      busted: Boolean(busted),
+      special,
+    });
+  }, [
+    revealed,
+    rollId,
+    authD1,
+    authD2,
+    busted,
+    localRoller,
+    broadcast,
+  ]);
 
   function handleRoll() {
     if (!canRoll) return;

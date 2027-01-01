@@ -178,15 +178,15 @@ class FakeAudioContext {
   });
 }
 
-describe("sound prefs — off by default", () => {
+describe("sound prefs — on by default", () => {
   beforeEach(() => {
     store.clear();
     resetSfxState();
     visibility = "visible";
   });
 
-  it("defaults to disabled", () => {
-    expect(isSoundEnabled()).toBe(false);
+  it("defaults to enabled when unset", () => {
+    expect(isSoundEnabled()).toBe(true);
   });
 
   it("persists enable/disable in localStorage", () => {
@@ -201,13 +201,13 @@ describe("sound prefs — off by default", () => {
   it("notifies subscribers", () => {
     const spy = vi.fn();
     const unsub = subscribeSoundEnabled(spy);
-    setSoundEnabled(true);
-    expect(spy).toHaveBeenCalledWith(true);
+    setSoundEnabled(false);
+    expect(spy).toHaveBeenCalledWith(false);
     unsub();
   });
 
-  it("settings sheet has Sound toggle without helper subtitles", () => {
-    expect(settings).toMatch(/>Sound</);
+  it("settings sheet has Sounds & haptics toggle without helper subtitles", () => {
+    expect(settings).toMatch(/>Sounds & haptics</);
     expect(settings).not.toMatch(/Sound FX/);
     expect(settings).toMatch(/isSoundEnabled/);
     expect(settings).toMatch(/enableSoundFromUserGesture/);
@@ -236,6 +236,7 @@ describe("iOS unlock + WebAudio sfx", () => {
   });
 
   it("does not create AudioContext when sound is off", () => {
+    setSoundEnabled(false);
     let built = 0;
     class SpyAC extends FakeAudioContext {
       constructor() {
@@ -338,26 +339,37 @@ describe("iOS unlock + WebAudio sfx", () => {
     expect(oscCalls).toBe(1);
   });
 
-  it("keeps every cue under 250ms in the synthesizer source", () => {
-    const durs = [...sfxSrc.matchAll(/dur:\s*(0\.\d+)/g)].map((m) =>
+  it("keeps non-win cues under 400ms; win chimes may reach ~1s", () => {
+    // Strip winner blocks so duration asserts apply to short cues only.
+    const withoutWins = sfxSrc
+      .replace(/case "winner":[\s\S]*?break;/, "")
+      .replace(/case "winner_soft":[\s\S]*?break;/, "");
+    const durs = [...withoutWins.matchAll(/dur:\s*(0\.\d+)/g)].map((m) =>
       Number(m[1]),
     );
     expect(durs.length).toBeGreaterThan(5);
     for (const d of durs) {
-      expect(d).toBeLessThanOrEqual(0.25);
+      expect(d).toBeLessThanOrEqual(0.4);
     }
+    expect(sfxSrc).toMatch(/case "winner"/);
+    expect(sfxSrc).toMatch(/case "winner_soft"/);
   });
 
-  it("covers required cue kinds including confirm and roll_warn", () => {
+  it("covers required cue kinds including picks, votes, and roll_warn", () => {
     const kinds: SfxKind[] = [
       "your_turn",
       "dice_tick",
       "dice_settle",
+      "dice_settle_rich",
       "beans_land",
       "bust",
       "bank",
       "winner",
+      "winner_soft",
       "confirm",
+      "pick_lock",
+      "pick_remote",
+      "vote_confirm",
       "roll_warn",
     ];
     for (const k of kinds) {
@@ -378,8 +390,13 @@ describe("iOS unlock + WebAudio sfx", () => {
 });
 
 describe("haptics — short pulses", () => {
+  beforeEach(() => {
+    store.clear();
+    setSoundEnabled(true);
+  });
+
   afterEach(() => {
-    vi.unstubAllGlobals();
+    setSoundEnabled(true);
   });
 
   it("uses 10–20ms patterns for all feedback kinds", () => {
@@ -391,6 +408,7 @@ describe("haptics — short pulses", () => {
       "bust",
       "bank",
       "winner",
+      "confirm",
     ] as const;
     for (const k of kinds) {
       const ms = hapticPattern(k);
@@ -400,19 +418,35 @@ describe("haptics — short pulses", () => {
   });
 
   it("fails silently when vibrate is missing", () => {
+    setSoundEnabled(true);
     vi.stubGlobal("navigator", {});
     expect(() => haptic("bank")).not.toThrow();
   });
 
-  it("calls vibrate when supported", () => {
+  it("calls vibrate when supported and sounds are on", () => {
+    setSoundEnabled(true);
     const vibrate = vi.fn(() => true);
     vi.stubGlobal("navigator", { vibrate });
     haptic("bust");
     expect(vibrate).toHaveBeenCalledWith([18, 40, 22]);
   });
+
+  it("skips vibrate when sounds & haptics are off", () => {
+    setSoundEnabled(false);
+    expect(isSoundEnabled()).toBe(false);
+    const vibrate = vi.fn(() => true);
+    vi.stubGlobal("navigator", { vibrate });
+    haptic("bust");
+    expect(vibrate).not.toHaveBeenCalled();
+  });
 });
 
 describe("wiring", () => {
+  beforeEach(() => {
+    store.clear();
+    setSoundEnabled(true);
+  });
+
   afterEach(() => {
     resetYourTurnCue();
     resetSfxState();
@@ -420,6 +454,7 @@ describe("wiring", () => {
   });
 
   it("cueYourTurn fires feedback once per key", () => {
+    setSoundEnabled(true);
     const vibrate = vi.fn(() => true);
     vi.stubGlobal("navigator", { vibrate });
     cueYourTurn("dice:AB:0:1");
@@ -427,16 +462,17 @@ describe("wiring", () => {
     expect(vibrate).toHaveBeenCalledTimes(1);
   });
 
-  it("feedback plays haptic even when sound is off", () => {
+  it("feedback is silent when sounds & haptics are off", () => {
+    setSoundEnabled(false);
     const vibrate = vi.fn(() => true);
     vi.stubGlobal("navigator", { vibrate });
     expect(isSoundEnabled()).toBe(false);
     feedback("bank");
-    expect(vibrate).toHaveBeenCalled();
+    expect(vibrate).not.toHaveBeenCalled();
   });
 
-  it("dice scene uses playSfx / feedback (lazy)", () => {
-    expect(diceScene).toMatch(/playSfx/);
+  it("dice scene uses triggerGameCue / feedback (lazy)", () => {
+    expect(diceScene).toMatch(/triggerGameCue/);
     expect(diceScene).toMatch(/ensureAudio|feedback/);
   });
 
@@ -445,7 +481,7 @@ describe("wiring", () => {
     expect(dicePanel).toMatch(/feedback\("beans_land"\)/);
   });
 
-  it("winner reveal fires feedback", () => {
-    expect(results).toMatch(/feedback\("winner"\)/);
+  it("winner reveal fires win cue", () => {
+    expect(results).toMatch(/triggerGameCue\(\{\s*type: "win"/);
   });
 });

@@ -180,7 +180,7 @@ describe("profile chrome wiring", () => {
     expect(sheet).toMatch(/profile-alltime-beans/);
     expect(sheet).toMatch(/No games yet/);
     expect(sheet).toMatch(/1st 100% · 2nd 50% · 3rd 33%/);
-    expect(sheet).toMatch(/Sound/);
+    expect(sheet).toMatch(/Sounds & haptics/);
     expect(sheet).toMatch(/settings-invite|settings-room-code/);
     expect(sheet).toMatch(/Host options/);
     expect(sheet).toMatch(/Party Mode/);

@@ -12,6 +12,7 @@ import { loadStash, saveStash } from "@/lib/party";
 import { cueYourTurn, resetYourTurnCue } from "@/lib/your-turn";
 import { draftStatusLine } from "@/lib/draft-status";
 import { draftEntryGuardActive } from "@/lib/draft-turn-guard";
+import { triggerGameCue } from "@/lib/game-cues";
 import { DraftBoard } from "@/components/DraftBoard";
 
 export function DraftPanel({
@@ -31,6 +32,9 @@ export function DraftPanel({
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const pending = useRef<{ text: string; turn: number } | null>(null);
+  /** Seeded from first snapshot so reconnect does not replay pick fills. */
+  const picksPrimed = useRef(false);
+  const seenPickIds = useRef<Set<string>>(new Set());
   const topicId = state.selectedTopic?.id ?? "none";
   const seat = state.draftOrder[state.draftCursor];
   const turnId = state.seatOrder[seat];
@@ -103,6 +107,34 @@ export function DraftPanel({
     cueYourTurn(`draft:${state.code}:${state.draftCursor}`);
   }, [myTurn, state.pickPaused, state.code, state.draftCursor]);
 
+  // Soft tick when someone else's pick fills (or the quiet last-pick complete).
+  // Skip the initial reconnect snapshot so historical picks stay silent.
+  useEffect(() => {
+    const pickKey = (p: { turnIndex: number; playerId: string; text: string }) =>
+      `${p.turnIndex}:${p.playerId}:${p.text}`;
+    if (!picksPrimed.current) {
+      seenPickIds.current = new Set(state.picks.map(pickKey));
+      picksPrimed.current = true;
+      return;
+    }
+    const boardFull =
+      state.picks.length >=
+      state.seatOrder.length * RULES.picksPerPlayer;
+    for (const pick of state.picks) {
+      const key = pickKey(pick);
+      if (seenPickIds.current.has(key)) continue;
+      seenPickIds.current.add(key);
+      const quietHold =
+        boardFull ||
+        (state.phase === "REVIEW" && RULES.reviewSeconds <= 0);
+      triggerGameCue({
+        type: "pick_fill",
+        ownPick: pick.playerId === youId,
+        lastPickHold: quietHold,
+      });
+    }
+  }, [state.picks, state.phase, state.seatOrder.length, youId]);
+
   // Tick while the server-stamped entry guard is open so the button unlocks
   // without waiting for the next room broadcast.
   useEffect(() => {
@@ -156,6 +188,7 @@ export function DraftPanel({
     pending.current = { text: clean, turn: state.draftCursor };
     setSelection(clean);
     setBusy(true);
+    triggerGameCue({ type: "pick_lock" });
     send({ type: "lock_in", text: clean });
   }
 

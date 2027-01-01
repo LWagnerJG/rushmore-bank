@@ -1,17 +1,20 @@
 /**
- * Sound preference — OFF by default, persisted in localStorage.
- * Settings sheet toggle; SFX/haptics no-op until enabled.
+ * Sounds & haptics preference — ON by default, persisted in localStorage.
+ * Settings sheet toggle; SFX/haptics no-op when disabled.
  */
 
 const KEY = "beans:sound-enabled";
 const EVENT = "beans:sound-enabled";
 
 export function isSoundEnabled(): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined") return true;
   try {
-    return window.localStorage.getItem(KEY) === "1";
+    const v = window.localStorage.getItem(KEY);
+    // Default ON — only an explicit "0" disables.
+    if (v === null) return true;
+    return v === "1";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -32,7 +35,9 @@ export function subscribeSoundEnabled(
 ): () => void {
   if (typeof window === "undefined") return () => {};
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) listener(e.newValue === "1");
+    if (e.key === KEY) {
+      listener(e.newValue === null ? true : e.newValue === "1");
+    }
   };
   const onCustom = (e: Event) => {
     const detail = (e as CustomEvent<{ enabled: boolean }>).detail;

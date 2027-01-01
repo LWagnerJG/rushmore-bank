@@ -163,7 +163,7 @@ async function runAdminViewport(width: number, height: number, label: string) {
 
   const dialog = page.locator('[role="dialog"][aria-label="Profile"]');
   await expectVisible(dialog.getByText("No games yet"));
-  await expectVisible(dialog.getByText("Sound", { exact: true }));
+  await expectVisible(dialog.getByText("Sounds & haptics", { exact: true }));
   await expectVisible(dialog.getByText("Room code"));
   await expectVisible(dialog.getByRole("button", { name: /^Host options$/ }));
   await expectVisible(dialog.getByRole("button", { name: /^Admin$/ }));

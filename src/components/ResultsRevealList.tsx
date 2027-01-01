@@ -13,7 +13,7 @@ import {
   standingRankLabel,
   WINNER_SWEEP_MS,
 } from "@/lib/results-reveal";
-import { feedback } from "@/lib/feedback";
+import { triggerGameCue } from "@/lib/game-cues";
 import { nameWithYouSuffix } from "@/shared/you-label";
 
 type Row = {
@@ -103,6 +103,11 @@ export function ResultsRevealList({
     }
   };
 
+  const cueFinaleWin = (latest: Row[]) => {
+    const youWon = latest.some((r) => r.isYou && r.isWinner);
+    triggerGameCue({ type: "win", isWinner: youWon });
+  };
+
   const finish = () => {
     skipped.current = true;
     clearTimers();
@@ -112,7 +117,7 @@ export function ResultsRevealList({
     setDone(true);
     if (showWinnerSweep) {
       setSweepOn(true);
-      feedback("winner");
+      cueFinaleWin(latest);
     }
     markRevealCompleted(revealKey);
     notifyDone();
@@ -140,7 +145,7 @@ export function ResultsRevealList({
       setDone(true);
       setSweepOn(showWinnerSweep);
       markRevealCompleted(revealKey);
-      if (firstShow && showWinnerSweep) feedback("winner");
+      if (firstShow && showWinnerSweep) cueFinaleWin(latest);
       notifyDone();
       return;
     }
@@ -197,7 +202,7 @@ export function ResultsRevealList({
             notifyDone();
             if (showWinnerSweep) {
               setSweepOn(true);
-              feedback("winner");
+              cueFinaleWin(latest);
               // Keep sweep class briefly; CSS animation handles visuals.
               const sweepEnd = window.setTimeout(() => {
                 /* no-op — class can stay; animation is forwards */
