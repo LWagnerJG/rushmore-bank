@@ -1,5 +1,5 @@
 /**
- * Tiny warm WebAudio SFX — lazy-init only when Sound is enabled.
+ * Tiny warm WebAudio SFX — lazy-init only when Sounds & haptics is enabled.
  *
  * iOS Safari / installed PWA requirements:
  * - Create + resume AudioContext inside a user gesture (sync path).
@@ -7,7 +7,7 @@
  *   media session opens (works with the hardware silent switch).
  * - Prefer navigator.audioSession.type = "playback" when available (iOS 17+).
  * - Resume again on visibilitychange / pageshow and after "interrupted".
- * Never plays when the document is hidden.
+ * Never plays when the document is hidden. Never throws into gameplay.
  */
 
 import { isSoundEnabled } from "@/lib/sound-prefs";
@@ -16,11 +16,16 @@ export type SfxKind =
   | "your_turn"
   | "dice_tick"
   | "dice_settle"
+  | "dice_settle_rich"
   | "beans_land"
   | "bust"
   | "bank"
   | "winner"
+  | "winner_soft"
   | "confirm"
+  | "pick_lock"
+  | "pick_remote"
+  | "vote_confirm"
   | "roll_warn";
 
 /** Per-kind debounce so identical events never stack (ticks/settles/etc.). */
@@ -28,13 +33,21 @@ const KIND_DEBOUNCE_MS: Record<SfxKind, number> = {
   your_turn: 400,
   dice_tick: 120,
   dice_settle: 200,
+  dice_settle_rich: 220,
   beans_land: 200,
   bust: 250,
   bank: 300,
-  winner: 800,
+  winner: 1200,
+  winner_soft: 1200,
   confirm: 200,
+  pick_lock: 180,
+  pick_remote: 140,
+  vote_confirm: 180,
   roll_warn: 450,
 };
+
+/** Soft (remote) cues play at this fraction of the authored gain. */
+const SOFT_GAIN = 0.45;
 
 /** Minimal silent WAV — opens the iOS media channel from a gesture. */
 const SILENT_WAV =
@@ -244,7 +257,7 @@ export function resumeAudioSync(): AudioContext | null {
 
 /**
  * Attach capture-phase gesture listeners so the next tap unlocks audio
- * (needed when Sound was already on from a prior visit).
+ * (needed when Sounds & haptics was already on from a prior visit).
  */
 export function armGestureUnlock(): void {
   if (typeof window === "undefined" || gestureBound) return;
@@ -313,8 +326,10 @@ function tone(
     dur: number;
     gain: number;
     gainEnd?: number;
+    gainScale?: number;
   },
 ) {
+  const scale = opts.gainScale ?? 1;
   const osc = audio.createOscillator();
   const g = audio.createGain();
   osc.type = opts.type ?? "triangle";
@@ -325,9 +340,9 @@ function tone(
       opts.start + opts.dur,
     );
   }
-  g.gain.setValueAtTime(opts.gain, opts.start);
+  g.gain.setValueAtTime(opts.gain * scale, opts.start);
   g.gain.exponentialRampToValueAtTime(
-    Math.max(0.0001, opts.gainEnd ?? 0.0001),
+    Math.max(0.0001, (opts.gainEnd ?? 0.0001) * scale),
     opts.start + opts.dur,
   );
   osc.connect(g);
@@ -344,24 +359,60 @@ function tone(
   };
 }
 
-/** All durations under 250ms. Warm / soft / short. */
-function synthesize(audio: AudioContext, kind: SfxKind): void {
+/**
+ * Warm / soft / short cues (under ~400ms) except win chimes (~1s).
+ * Cream/green/coral brand → soft triangle + sine, no harsh buzz except bust.
+ */
+function synthesize(
+  audio: AudioContext,
+  kind: SfxKind,
+  gainScale = 1,
+): void {
   const t = audio.currentTime;
+  const g = (gain: number) => gain * gainScale;
   switch (kind) {
     case "confirm":
+    case "vote_confirm":
       tone(audio, {
         type: "sine",
-        freq: 660,
+        freq: 640,
         start: t,
-        dur: 0.08,
-        gain: 0.035,
+        dur: 0.06,
+        gain: g(0.032),
       });
       tone(audio, {
         type: "triangle",
-        freq: 880,
-        start: t + 0.06,
-        dur: 0.1,
-        gain: 0.025,
+        freq: 860,
+        start: t + 0.045,
+        dur: 0.08,
+        gain: g(0.022),
+      });
+      break;
+    case "pick_lock":
+      tone(audio, {
+        type: "triangle",
+        freq: 720,
+        freqEnd: 540,
+        start: t,
+        dur: 0.05,
+        gain: g(0.028),
+      });
+      tone(audio, {
+        type: "sine",
+        freq: 980,
+        start: t + 0.03,
+        dur: 0.06,
+        gain: g(0.016),
+      });
+      break;
+    case "pick_remote":
+      tone(audio, {
+        type: "sine",
+        freq: 520,
+        freqEnd: 400,
+        start: t,
+        dur: 0.045,
+        gain: g(0.012),
       });
       break;
     case "your_turn":
@@ -371,24 +422,25 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freqEnd: 660,
         start: t,
         dur: 0.12,
-        gain: 0.028,
+        gain: g(0.028),
       });
       tone(audio, {
         type: "triangle",
         freq: 660,
         start: t + 0.06,
         dur: 0.1,
-        gain: 0.018,
+        gain: g(0.018),
       });
       break;
     case "dice_tick":
+      // Soft wooden rattle tick — random-ish pitch within a warm band.
       tone(audio, {
         type: "triangle",
-        freq: 500 + Math.random() * 160,
-        freqEnd: 220,
+        freq: 480 + Math.random() * 140,
+        freqEnd: 200,
         start: t,
-        dur: 0.04,
-        gain: 0.011,
+        dur: 0.038,
+        gain: g(0.01),
       });
       break;
     case "dice_settle":
@@ -397,16 +449,42 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freq: 280,
         freqEnd: 110,
         start: t,
-        dur: 0.11,
-        gain: 0.045,
+        dur: 0.1,
+        gain: g(0.04),
       });
       tone(audio, {
         type: "sine",
-        freq: 620,
-        freqEnd: 400,
-        start: t + 0.035,
-        dur: 0.12,
-        gain: 0.022,
+        freq: 600,
+        freqEnd: 380,
+        start: t + 0.03,
+        dur: 0.1,
+        gain: g(0.02),
+      });
+      break;
+    case "dice_settle_rich":
+      // Slightly richer land for doubles / high totals — still under 400ms.
+      tone(audio, {
+        type: "triangle",
+        freq: 260,
+        freqEnd: 100,
+        start: t,
+        dur: 0.1,
+        gain: g(0.042),
+      });
+      tone(audio, {
+        type: "sine",
+        freq: 520,
+        start: t + 0.04,
+        dur: 0.1,
+        gain: g(0.024),
+      });
+      tone(audio, {
+        type: "triangle",
+        freq: 780,
+        freqEnd: 620,
+        start: t + 0.1,
+        dur: 0.14,
+        gain: g(0.018),
       });
       break;
     case "beans_land":
@@ -415,7 +493,7 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freq: 520,
         start: t,
         dur: 0.08,
-        gain: 0.03,
+        gain: g(0.03),
       });
       tone(audio, {
         type: "triangle",
@@ -423,18 +501,17 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freqEnd: 640,
         start: t + 0.05,
         dur: 0.12,
-        gain: 0.022,
+        gain: g(0.022),
       });
       break;
     case "bust": {
-      // Punchy thump + absurd buzzer — still ≤250ms total.
       tone(audio, {
         type: "sine",
         freq: 110,
         freqEnd: 42,
         start: t,
         dur: 0.14,
-        gain: 0.09,
+        gain: g(0.09),
       });
       tone(audio, {
         type: "triangle",
@@ -442,16 +519,15 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freqEnd: 36,
         start: t + 0.015,
         dur: 0.16,
-        gain: 0.055,
+        gain: g(0.055),
       });
-      // Harsh buzzer sting
       tone(audio, {
         type: "square",
         freq: 180,
         freqEnd: 95,
         start: t + 0.04,
         dur: 0.18,
-        gain: 0.028,
+        gain: g(0.028),
         gainEnd: 0.0001,
       });
       tone(audio, {
@@ -460,7 +536,7 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freqEnd: 140,
         start: t + 0.05,
         dur: 0.16,
-        gain: 0.016,
+        gain: g(0.016),
       });
       break;
     }
@@ -470,80 +546,118 @@ function synthesize(audio: AudioContext, kind: SfxKind): void {
         freq: 500,
         start: t,
         dur: 0.09,
-        gain: 0.028,
+        gain: g(0.028),
       });
       tone(audio, {
         type: "sine",
         freq: 750,
         start: t + 0.07,
         dur: 0.12,
-        gain: 0.024,
+        gain: g(0.024),
       });
       break;
-    case "winner":
+    case "winner": {
+      // ~1s warm ascending chime — satisfying, not a fanfare.
+      const notes = [
+        { f: 523.25, at: 0, d: 0.18 },
+        { f: 659.25, at: 0.16, d: 0.18 },
+        { f: 783.99, at: 0.32, d: 0.2 },
+        { f: 1046.5, at: 0.5, d: 0.42 },
+      ];
+      for (const n of notes) {
+        tone(audio, {
+          type: "sine",
+          freq: n.f,
+          start: t + n.at,
+          dur: n.d,
+          gain: g(0.028),
+        });
+        tone(audio, {
+          type: "triangle",
+          freq: n.f * 1.01,
+          start: t + n.at + 0.01,
+          dur: n.d * 0.9,
+          gain: g(0.012),
+        });
+      }
+      break;
+    }
+    case "winner_soft": {
+      // Gentler ~0.85s for non-winners on finale.
       tone(audio, {
         type: "sine",
-        freq: 523,
+        freq: 392,
         start: t,
-        dur: 0.1,
-        gain: 0.03,
+        dur: 0.2,
+        gain: g(0.018),
       });
       tone(audio, {
         type: "sine",
-        freq: 659,
-        start: t + 0.08,
-        dur: 0.1,
-        gain: 0.028,
+        freq: 523.25,
+        start: t + 0.18,
+        dur: 0.24,
+        gain: g(0.016),
       });
       tone(audio, {
         type: "triangle",
-        freq: 784,
-        start: t + 0.15,
-        dur: 0.12,
-        gain: 0.022,
+        freq: 659.25,
+        start: t + 0.4,
+        dur: 0.4,
+        gain: g(0.014),
       });
       break;
+    }
     case "roll_warn":
-      // Short urgent chime — one tick per second in the miss window.
+      // Soft urgent tick — fits the warm set (same family as pick_remote).
       tone(audio, {
         type: "sine",
-        freq: 880,
+        freq: 740,
         start: t,
-        dur: 0.07,
-        gain: 0.04,
+        dur: 0.06,
+        gain: g(0.034),
       });
       tone(audio, {
         type: "triangle",
-        freq: 660,
-        freqEnd: 520,
-        start: t + 0.05,
-        dur: 0.1,
-        gain: 0.028,
+        freq: 560,
+        freqEnd: 440,
+        start: t + 0.04,
+        dur: 0.09,
+        gain: g(0.022),
       });
       break;
   }
 }
 
-function playOnContext(audio: AudioContext, kind: SfxKind): void {
+function playOnContext(
+  audio: AudioContext,
+  kind: SfxKind,
+  soft = false,
+): void {
   try {
-    synthesize(audio, kind);
+    synthesize(audio, kind, soft ? SOFT_GAIN : 1);
   } catch {
     /* ignore */
   }
 }
 
+export type PlaySfxOpts = {
+  /** Quieter for remote / other-player events. */
+  soft?: boolean;
+};
+
 /**
- * Play a short SFX when Sound is on, document visible, and debounce allows.
+ * Play a short SFX when Sounds & haptics is on, document visible, and debounce allows.
  * Fail-soft — never throws into gameplay.
  */
-export function playSfx(kind: SfxKind): void {
+export function playSfx(kind: SfxKind, opts?: PlaySfxOpts): void {
   if (!isSoundEnabled() || hidden()) return;
   if (!debounceOk(kind)) return;
+  const soft = Boolean(opts?.soft);
 
   // Fast path: already unlocked + running.
   if (ctx && unlocked && ctx.state === "running") {
     markDebounce(kind);
-    playOnContext(ctx, kind);
+    playOnContext(ctx, kind, soft);
     return;
   }
 
@@ -552,7 +666,7 @@ export function playSfx(kind: SfxKind): void {
   if (ctx && ctx.state === "running") {
     unlocked = true;
     markDebounce(kind);
-    playOnContext(ctx, kind);
+    playOnContext(ctx, kind, soft);
     return;
   }
 
@@ -563,7 +677,7 @@ export function playSfx(kind: SfxKind): void {
     if (audio.state !== "running") return;
     unlocked = true;
     try {
-      synthesize(audio, kind);
+      synthesize(audio, kind, soft ? SOFT_GAIN : 1);
     } catch {
       /* ignore */
     }
@@ -571,7 +685,7 @@ export function playSfx(kind: SfxKind): void {
 }
 
 /**
- * Call from the Sound toggle click — persists on, primes iOS audio sync,
+ * Call from the Sounds & haptics toggle click — persists on, primes iOS audio sync,
  * and plays an immediate confirmation chime in the same gesture.
  */
 export function enableSoundFromUserGesture(): void {

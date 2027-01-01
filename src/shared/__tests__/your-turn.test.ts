@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hapticPattern } from "@/lib/haptics";
+import { setSoundEnabled } from "@/lib/sound-prefs";
 import { cueYourTurn, resetYourTurnCue } from "@/lib/your-turn";
 
 const css = readFileSync(
@@ -28,6 +29,7 @@ const rushmore = readFileSync(
 describe("your-turn moments", () => {
   afterEach(() => {
     resetYourTurnCue();
+    setSoundEnabled(true);
     vi.unstubAllGlobals();
   });
 
@@ -38,6 +40,7 @@ describe("your-turn moments", () => {
   });
 
   it("dedupes cueYourTurn by key and calls vibrate once", () => {
+    setSoundEnabled(true);
     const vibrate = vi.fn(() => true);
     vi.stubGlobal("navigator", { vibrate });
     cueYourTurn("draft:ABCD:1");

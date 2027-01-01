@@ -609,6 +609,7 @@ export function DicePanel({
               canRoll={canRoll && !busy}
               busted={readout.showBust}
               firstRollHint={firstRoll}
+              localRoller={myTurn}
               onRoll={() => {
                 if (canRoll) act({ type: "roll" });
               }}

@@ -133,7 +133,7 @@ async function measure(page: Page): Promise<Geo | null> {
     ) as HTMLElement | null;
     const sound = Array.from(
       document.querySelectorAll(".settings-row-title"),
-    ).find((el) => el.textContent?.trim() === "Sound") as HTMLElement | undefined;
+    ).find((el) => el.textContent?.trim() === "Sounds & haptics") as HTMLElement | undefined;
     if (!sheet || !backdrop) return null;
     const sr = sheet.getBoundingClientRect();
     const br = backdrop.getBoundingClientRect();

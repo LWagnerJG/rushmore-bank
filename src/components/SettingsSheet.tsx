@@ -239,7 +239,7 @@ function SettingsSheetImpl({
 }) {
   const roomCode = (_roomCode ?? "").trim().toUpperCase();
   const [soundOn, setSoundOn] = useState(() =>
-    typeof window !== "undefined" ? isSoundEnabled() : false,
+    typeof window !== "undefined" ? isSoundEnabled() : true,
   );
   const [inviteCopied, setInviteCopied] = useState(false);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
@@ -800,12 +800,13 @@ function SettingsSheetImpl({
               <div className="settings-group">
                 <div className="settings-row">
                   <span className="settings-row-label">
-                    <span className="settings-row-title">Sound</span>
+                    <span className="settings-row-title">Sounds & haptics</span>
                   </span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={soundOn}
+                    aria-label="Sounds and haptics"
                     className={`settings-toggle ${soundOn ? "settings-toggle-on" : ""}`}
                     onClick={() => {
                       const next = !soundOn;
