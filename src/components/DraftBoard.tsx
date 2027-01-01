@@ -24,13 +24,35 @@ import { hostSkipReady, presenceCue } from "@/shared/presence";
 import {
   availableDraftBoardHeightPx,
   computeDraftBoardFit,
-  draftBoardFitStyle,
   type DraftBoardFit,
 } from "@/shared/draft-board-fit";
+import {
+  applyDraftBoardFitVars,
+  applyKeyboardHeightFit,
+  clampFitHeightToAvailable,
+  draftBoardFitStyleOrBase,
+  fitNearlyEqual,
+  initialDraftBoardFit,
+  prefersReducedMotion,
+  readVirtualKeyboardHeightPx,
+  stepDraftBoardFitDisplay,
+} from "@/shared/draft-board-smooth";
 import {
   draftCategoryLabel,
   draftHeaderLabel,
 } from "@/shared/draft-header-label";
+
+type VirtualKeyboardLike = {
+  boundingRect?: { height: number };
+  addEventListener?: (
+    type: "geometrychange",
+    listener: () => void,
+  ) => void;
+  removeEventListener?: (
+    type: "geometrychange",
+    listener: () => void,
+  ) => void;
+};
 
 function densityFor(count: number): "fit" | "snug" | "dense" {
   // Density only tunes chrome; width always shares the phone (no sideways scroll).
@@ -86,14 +108,14 @@ export const DraftBoard = memo(function DraftBoard({
     (state.phase === "DRAFT" || state.phase === "CORRECTION") &&
     upId != null;
 
-  const boardRef = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<DraftBoardFit>(() =>
-    computeDraftBoardFit({
-      availableHeight: 0,
-      seatCount: seats.length,
-      picksPerPlayer: RULES.picksPerPlayer,
-    }),
-  );
+  /** Root carries --draft-* CSS vars; measureEl is the on-screen board box. */
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const measureRef = useRef<HTMLDivElement | null>(null);
+  const displayedFitRef = useRef<DraftBoardFit>(initialDraftBoardFit(seats.length));
+  const targetFitRef = useRef<DraftBoardFit>(displayedFitRef.current);
+  /** Roomy type/name chrome — frozen while the keyboard compresses height. */
+  const chromeFitRef = useRef<DraftBoardFit>(displayedFitRef.current);
+  const [bootFit] = useState(() => displayedFitRef.current);
 
   const freshTurn =
     highlightLastPick && state.phase === "REVIEW"
@@ -128,63 +150,123 @@ export const DraftBoard = memo(function DraftBoard({
     return () => window.removeEventListener("focus", sync);
   }, []);
 
-  // Fit every player row + pick cell into the visible viewport (keyboard-aware).
-  // Coalesce to one rAF so visualViewport scroll/resize does not thrash layout.
+  // Track the keyboard with a rAF-driven CSS-var tween (no React re-renders).
+  // visualViewport resize/scroll on iOS Safari; VirtualKeyboard geometrychange
+  // on Android Chrome when exposed. prefers-reduced-motion snaps.
   useLayoutEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    let raf = 0;
+    const root = rootRef.current;
+    const measureEl = measureRef.current;
+    if (!root || !measureEl) return;
 
-    const measure = () => {
-      const top = el.getBoundingClientRect().top;
+    let raf = 0;
+    let running = false;
+    // Seat-count changes reset chrome so dense boards don't inherit tall type.
+    chromeFitRef.current = initialDraftBoardFit(seats.length);
+    displayedFitRef.current = chromeFitRef.current;
+    targetFitRef.current = chromeFitRef.current;
+
+    const paint = (fit: DraftBoardFit) => {
+      displayedFitRef.current = fit;
+      applyDraftBoardFitVars(root, fit);
+    };
+
+    const readTarget = (): DraftBoardFit => {
+      const top = measureEl.getBoundingClientRect().top;
+      const vk = (
+        navigator as Navigator & { virtualKeyboard?: VirtualKeyboardLike }
+      ).virtualKeyboard;
       const available = availableDraftBoardHeightPx({
         boardTop: top,
         innerHeight: window.innerHeight,
         visualViewportHeight: window.visualViewport?.height,
         visualViewportOffsetTop: window.visualViewport?.offsetTop,
+        virtualKeyboardHeight: readVirtualKeyboardHeightPx(vk),
       });
-      const next = computeDraftBoardFit({
+      const measured = computeDraftBoardFit({
         availableHeight: available,
         seatCount: seats.length,
         picksPerPlayer: RULES.picksPerPlayer,
       });
-      setFit((prev) =>
-        prev.cellH === next.cellH &&
-        prev.cellFs === next.cellFs &&
-        prev.gapX === next.gapX &&
-        prev.gapY === next.gapY &&
-        prev.thH === next.thH &&
-        prev.cellPadX === next.cellPadX &&
-        prev.cellPadY === next.cellPadY &&
-        prev.thFs === next.thFs &&
-        prev.thPadY === next.thPadY &&
-        prev.nameColW === next.nameColW &&
-        prev.avatarSize === next.avatarSize
-          ? prev
-          : next,
+      // Refresh locked chrome only when the viewport is roomy enough that the
+      // measured fit isn't height-starved (cellH at/above densified comfort).
+      // While the keyboard eats height, keep type + nameCol from chrome so
+      // glyphs don't reflow and "Maximi" doesn't become "Maxi…".
+      const chrome = chromeFitRef.current;
+      let next: DraftBoardFit;
+      if (
+        measured.cellH + 0.5 >= chrome.cellH ||
+        measured.nameColW + 0.5 >= chrome.nameColW
+      ) {
+        chromeFitRef.current = measured;
+        next = measured;
+      } else {
+        next = applyKeyboardHeightFit(chromeFitRef.current, measured);
+      }
+      return clampFitHeightToAvailable(next, seats.length, available);
+    };
+
+    const tick = () => {
+      raf = 0;
+      const next = stepDraftBoardFitDisplay(
+        displayedFitRef.current,
+        targetFitRef.current,
+        { reducedMotion: prefersReducedMotion() },
       );
+      paint(next);
+      if (!fitNearlyEqual(next, targetFitRef.current)) {
+        raf = window.requestAnimationFrame(tick);
+      } else {
+        running = false;
+      }
     };
 
-    const schedule = () => {
-      if (raf) return;
-      raf = window.requestAnimationFrame(() => {
-        raf = 0;
-        measure();
-      });
+    const scheduleTarget = () => {
+      targetFitRef.current = readTarget();
+      if (prefersReducedMotion()) {
+        paint(targetFitRef.current);
+        running = false;
+        if (raf) {
+          window.cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        return;
+      }
+      // Keyboard opening: apply this visualViewport frame immediately so the
+      // board tracks the slide 1:1 (no one-frame lag that clips the last row).
+      if (
+        targetFitRef.current.cellH <
+        displayedFitRef.current.cellH - 0.08
+      ) {
+        paint(targetFitRef.current);
+      }
+      if (!running) {
+        running = true;
+        raf = window.requestAnimationFrame(tick);
+      }
     };
 
-    measure();
-    const ro = new ResizeObserver(schedule);
-    ro.observe(el);
-    window.addEventListener("resize", schedule);
-    window.visualViewport?.addEventListener("resize", schedule);
-    window.visualViewport?.addEventListener("scroll", schedule);
+    // Seed from the current viewport once, then follow keyboard motion.
+    targetFitRef.current = readTarget();
+    paint(targetFitRef.current);
+
+    const ro = new ResizeObserver(scheduleTarget);
+    ro.observe(measureEl);
+    window.addEventListener("resize", scheduleTarget);
+    window.visualViewport?.addEventListener("resize", scheduleTarget);
+    window.visualViewport?.addEventListener("scroll", scheduleTarget);
+
+    const vk = (
+      navigator as Navigator & { virtualKeyboard?: VirtualKeyboardLike }
+    ).virtualKeyboard;
+    vk?.addEventListener?.("geometrychange", scheduleTarget);
+
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       ro.disconnect();
-      window.removeEventListener("resize", schedule);
-      window.visualViewport?.removeEventListener("resize", schedule);
-      window.visualViewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", scheduleTarget);
+      window.visualViewport?.removeEventListener("resize", scheduleTarget);
+      window.visualViewport?.removeEventListener("scroll", scheduleTarget);
+      vk?.removeEventListener?.("geometrychange", scheduleTarget);
     };
   }, [seats.length, state.phase, state.starterOffset]);
 
@@ -202,12 +284,17 @@ export const DraftBoard = memo(function DraftBoard({
     send({ type: "host_correct", turnIndex: turn, reason });
   }
 
-  const fitVars = draftBoardFitStyle(fit);
   // 8+ seats: short fixed label at readable size (no tiny FitName).
   const denseNames = seats.length >= 8;
+  const bootVars = draftBoardFitStyleOrBase(bootFit);
 
   return (
-    <div className="draft-board" style={fitVars as CSSProperties}>
+    <div
+      ref={rootRef}
+      className="draft-board"
+      style={bootVars as CSSProperties}
+      data-draft-fit-smooth=""
+    >
       {canShowRedo && focusTurn != null && (
         <div className="draft-redo-bar" role="region" aria-label="Redo pick">
           <p className="text-sm font-extrabold">
@@ -246,7 +333,7 @@ export const DraftBoard = memo(function DraftBoard({
       )}
 
       <div
-        ref={boardRef}
+        ref={measureRef}
         className={`draft-board-scroll draft-board-scroll-${density}`}
         tabIndex={0}
         role="region"
@@ -307,7 +394,7 @@ export const DraftBoard = memo(function DraftBoard({
                   <BeanAvatar
                     id={player?.avatarId}
                     seed={pid ?? "bean"}
-                    size={fit.avatarSize}
+                    size={22}
                     className="draft-board-avatar"
                   />
                   <span className="draft-board-name-stack">

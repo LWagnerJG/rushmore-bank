@@ -5054,11 +5054,24 @@ html.party-on .draft-pick-submit {
   margin-inline: 0;
   table-layout: fixed;
   border-collapse: separate;
+  /* Isolate keyboard-driven row-height tweens from the rest of the phase. */
+  contain: layout style;
   /* Fit vars shrink under keyboard / many seats */
   border-spacing: var(--draft-gap-x, var(--space-2))
     var(--draft-gap-y, var(--space-1));
   text-align: left;
   box-sizing: border-box;
+}
+
+/* Keyboard-tracking fit: vars are written from rAF (no React churn). */
+.draft-board[data-draft-fit-smooth] {
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .draft-board[data-draft-fit-smooth] {
+    transition: none !important;
+  }
 }
 
 /*
@@ -5168,6 +5181,13 @@ html.party-on .draft-board-table tbody th.draft-board-player.is-you {
   flex: 0 0 auto;
   border-radius: 999px;
   overflow: hidden;
+  /* Size from fit CSS var so keyboard tweens don't re-render avatars. */
+  width: var(--draft-avatar-size, 1.35rem) !important;
+  height: var(--draft-avatar-size, 1.35rem) !important;
+}
+.draft-board-avatar img {
+  width: 100%;
+  height: 100%;
 }
 
 .draft-board-name-stack {

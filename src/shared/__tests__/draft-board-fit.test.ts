@@ -112,6 +112,15 @@ describe("draft board fit (no scroll, one row per player)", () => {
         bottomPad: 8,
       }),
     ).toBe(152);
+    // Default pad is 12 so mid-keyboard frames keep a little air.
+    expect(
+      availableDraftBoardHeightPx({
+        boardTop: 200,
+        innerHeight: 667,
+        visualViewportHeight: 360,
+        visualViewportOffsetTop: 0,
+      }),
+    ).toBe(148);
   });
 
   it("exposes CSS vars and wires the board to measure visualViewport", () => {
@@ -121,6 +130,8 @@ describe("draft board fit (no scroll, one row per player)", () => {
     expect(board).toMatch(/computeDraftBoardFit/);
     expect(board).toMatch(/visualViewport/);
     expect(board).toMatch(/availableDraftBoardHeightPx/);
+    expect(board).toMatch(/applyDraftBoardFitVars/);
+    expect(board).toMatch(/data-draft-fit-smooth/);
     expect(board).toMatch(/draft-board-cell-fresh/);
     expect(board).toMatch(/draft-board-rows/);
     expect(board).toMatch(/draft-board-player/);
