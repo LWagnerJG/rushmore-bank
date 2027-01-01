@@ -38,8 +38,27 @@ describe("waiting-on-you coral CTA pulse — scoped allowlist", () => {
       css.match(/\.btn-waiting-pulse\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
     expect(btnRule).not.toMatch(/animation:/);
     expect(btnRule).toMatch(/box-shadow:/);
+    // Clip inset glow to the button radius — never overflow:visible
+    // (that painted a square slab over the Start label).
+    expect(btnRule).toMatch(/overflow:\s*hidden/);
+    expect(btnRule).not.toMatch(/overflow:\s*visible/);
+    expect(btnRule).not.toMatch(/border-radius:\s*inherit/);
+    expect(css).toMatch(
+      /\.btn-waiting-pulse::after\s*\{[\s\S]*?inset:\s*0/,
+    );
     expect(css).toMatch(/\.btn-waiting-pulse:active::after[\s\S]*?animation:\s*none/);
     expect(css).toMatch(/\.btn-waiting-pulse\.btn-done/);
+  });
+
+  it("wraps pulsing primary CTA labels so ::before cannot cover them", () => {
+    // .btn-your-turn::before is z-index 0; only element children get z-index 1.
+    expect(lobby).toMatch(
+      /btn-your-turn btn-waiting-pulse[\s\S]*?<span>[\s\S]*?Start game/,
+    );
+    expect(draft).toMatch(
+      /btn-your-turn btn-waiting-pulse w-full[\s\S]*?<span>Start voting<\/span>/,
+    );
+    expect(draft).toMatch(/showAsLock[\s\S]*?<span>[\s\S]*?Lock in/);
   });
 
   it("pulses only the five blocked-on-you CTAs", () => {

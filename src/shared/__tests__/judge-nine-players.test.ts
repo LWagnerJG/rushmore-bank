@@ -111,10 +111,12 @@ describe("9-player AI judge + host indicator", () => {
     expect(hostAiPreGameLine(health)).toMatch(/AI judge off/i);
   });
 
-  it("uses server hostAiJudge in lobby — never a client /api/judge probe", () => {
+  it("uses server hostAiJudge for host cues — never a client /api/judge probe", () => {
     expect(pregameSrc).toMatch(/hostAiPreGameLine\(health\)/);
     expect(pregameSrc).not.toMatch(/fetch\s*\(\s*["']\/api\/judge/);
-    expect(lobbySrc).toMatch(/HostAiPreGameStatus health=\{state\.hostAiJudge\}/);
+    // Lobby no longer shows the orphan pre-game caption; topic Options chip
+    // + Settings use the same server hostAiJudge projection.
+    expect(lobbySrc).not.toMatch(/HostAiPreGameStatus/);
     expect(lobbySrc).toMatch(/you\.isHost/);
     expect(reviewSrc).toMatch(/you\.isHost \? "Vote \+ AI judge/);
     expect(reviewSrc).toMatch(/Voting next/);

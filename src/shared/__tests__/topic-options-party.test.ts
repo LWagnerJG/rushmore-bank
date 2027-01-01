@@ -30,12 +30,32 @@ describe("topic host Options tuck", () => {
     expect(toggle).not.toMatch(/blur\s*\(/);
   });
 
-  it("keeps the muted AI judge line outside Options", () => {
-    expect(topic).toMatch(/HostAiPreGameStatus/);
-    const aiIdx = topic.indexOf("HostAiPreGameStatus");
+  it("keeps the AI judge chip inside the Options bar (not an orphan caption)", () => {
+    expect(topic).not.toMatch(/HostAiPreGameStatus/);
+    expect(topic).toMatch(/topic-options-bar/);
+    expect(topic).toMatch(/topic-ai-chip/);
+    expect(topic).toMatch(/AI judge on|AI judge off/);
+    const aiIdx = topic.indexOf("topic-ai-chip");
     const optIdx = topic.indexOf("topic-options");
-    expect(aiIdx).toBeGreaterThan(-1);
-    expect(optIdx).toBeGreaterThan(aiIdx);
+    expect(aiIdx).toBeGreaterThan(optIdx);
+  });
+
+  it("uses an on-brand Write your own row (no CUSTOM/dashed/gradient)", () => {
+    expect(topic).toMatch(/topic-choice-write/);
+    expect(topic).toMatch(/Write your own/);
+    expect(topic).not.toMatch(/topic-choice-custom/);
+    expect(topic).not.toMatch(/>\s*Custom\s*</);
+    expect(css).toMatch(/\.topic-choice-write/);
+    expect(css).not.toMatch(
+      /\.topic-choice-custom\s*\{[\s\S]*?border-style:\s*dashed/,
+    );
+  });
+
+  it("tightens the topic header with instruction + Shuffle control", () => {
+    expect(topic).toMatch(/Vote for a topic/);
+    expect(topic).toMatch(/topic-shuffle/);
+    expect(topic).toMatch(/>\s*Shuffle\s*</);
+    expect(topic).not.toMatch(/topic-reroll-quiet/);
   });
 });
 

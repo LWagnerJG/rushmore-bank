@@ -14,6 +14,20 @@ export function isRematchLobbyReset(
   return nextPhase === "LOBBY" && prevPhase === "GAME_RESULTS";
 }
 
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function sameNumberList(a: readonly number[], b: readonly number[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export function mergePublicState(
   prev: PublicRoomState | null,
   next: PublicRoomState,
@@ -23,7 +37,21 @@ export function mergePublicState(
   const nextV = next.stateVersion ?? 0;
   const rematchReset = isRematchLobbyReset(prev.phase, next.phase);
   if (!rematchReset && nextV > 0 && prevV > 0 && nextV < prevV) return prev;
-  if (!phaseOmitsDraftJudgePayload(next.phase)) return next;
+  if (!phaseOmitsDraftJudgePayload(next.phase)) {
+    // Even on full snapshots, reuse seatOrder/draftOrder refs when equal so
+    // memoized children can bail.
+    if (prev.code !== next.code) return next;
+    const seatOrder = sameStringList(prev.seatOrder, next.seatOrder)
+      ? prev.seatOrder
+      : next.seatOrder;
+    const draftOrder = sameNumberList(prev.draftOrder, next.draftOrder)
+      ? prev.draftOrder
+      : next.draftOrder;
+    if (seatOrder === next.seatOrder && draftOrder === next.draftOrder) {
+      return next;
+    }
+    return { ...next, seatOrder, draftOrder };
+  }
   // Only merge when we already had a richer snapshot from this room.
   if (prev.code !== next.code) return next;
 
@@ -52,6 +80,12 @@ export function mergePublicState(
       ? next.bankBeansReadyIds
       : prev.bankBeansReadyIds;
   const selectedTopic = next.selectedTopic ?? prev.selectedTopic;
+  const seatOrder = sameStringList(prev.seatOrder, next.seatOrder)
+    ? prev.seatOrder
+    : next.seatOrder;
+  const draftOrder = sameNumberList(prev.draftOrder, next.draftOrder)
+    ? prev.draftOrder
+    : next.draftOrder;
 
   return {
     ...next,
@@ -64,5 +98,7 @@ export function mergePublicState(
     humanVotedIds,
     bankBeansReadyIds,
     selectedTopic,
+    seatOrder,
+    draftOrder,
   };
 }

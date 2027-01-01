@@ -14,7 +14,6 @@ import {
   type DieFace,
 } from "@/shared/engine/die-face";
 import { SCRAMBLE_TICK_MS } from "@/shared/engine/dice-scramble";
-import { ensureAudio } from "@/lib/sfx";
 import { feedback } from "@/lib/feedback";
 import {
   isSpecialDiceResult,
@@ -230,15 +229,15 @@ export function DiceScene({
 
     if (rollStarted.current !== rollId) {
       rollStarted.current = rollId;
-      void ensureAudio().then(() => {
-        triggerGameCue({
-          type: "roll_tumble",
-          local: true,
-          rollId,
-          animStartedAt: broadcast.animStartedAt,
-          animSettleAt: broadcast.animSettleAt,
-          revealed: false,
-        });
+      // playSfx already lazy-creates AudioContext; avoid a redundant
+      // ensureAudio() promise on every new rollId when audio is warm.
+      triggerGameCue({
+        type: "roll_tumble",
+        local: true,
+        rollId,
+        animStartedAt: broadcast.animStartedAt,
+        animSettleAt: broadcast.animSettleAt,
+        revealed: false,
       });
     }
 

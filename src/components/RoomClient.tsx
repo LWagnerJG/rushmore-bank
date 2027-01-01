@@ -14,7 +14,6 @@ import { useGameRoom } from "@/hooks/useGameRoom";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { Phase } from "@/shared/types";
 import { BrandMark } from "@/components/BrandMark";
-import { SettingsSheet } from "@/components/SettingsSheet";
 import { ProfileButton } from "@/components/ProfileButton";
 import { RoomNotice } from "@/components/RoomNotice";
 import { ErrorToast } from "@/components/ErrorToast";
@@ -44,6 +43,10 @@ import { RoomActionsProvider } from "@/lib/room-actions";
  * Lobby + Draft stay eager (first minutes of a room). Everything after is
  * code-split so the join/draft critical path stays lean on phone.
  */
+const SettingsSheet = dynamic(
+  () =>
+    import("@/components/SettingsSheet").then((m) => m.SettingsSheet),
+);
 const TopicPanel = dynamic(
   () => import("@/components/TopicPanel").then((m) => m.TopicPanel),
 );

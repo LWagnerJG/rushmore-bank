@@ -6,7 +6,6 @@ import type { ClientMessage, Player, PublicRoomState } from "@/shared/types";
 import { RULES } from "@/shared/rules";
 import { shareInvite } from "@/lib/share-invite";
 import { inviteUrl } from "@/shared/install-join";
-import { HostAiPreGameStatus } from "@/components/HostAiPreGameStatus";
 import { StatsMergePrompt } from "@/components/StatsMergePrompt";
 import { BeanAvatar } from "@/components/BeanAvatar";
 import { nameWithYouSuffix } from "@/shared/you-label";
@@ -309,13 +308,15 @@ export function LobbyPanel({
             disabled={!canStart}
             onClick={() => send({ type: "start" })}
           >
-            {canStart
-              ? partyOn
-                ? "Start the party"
-                : "Start game"
-              : `Need ${RULES.minPlayers}+ players`}
+            {/* Span keeps the label above .btn-your-turn::before */}
+            <span>
+              {canStart
+                ? partyOn
+                  ? "Start the party"
+                  : "Start game"
+                : `Need ${RULES.minPlayers}+ players`}
+            </span>
           </button>
-          <HostAiPreGameStatus health={state.hostAiJudge} />
         </div>
       ) : null}
     </div>
