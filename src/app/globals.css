@@ -5044,18 +5044,19 @@ html.party-on .draft-pick-submit {
 
 .draft-board-table {
   /*
-   * Grow past the scrollport by one border-spacing on each side, then pull
-   * back with negative margin so outer cell edges share --page-pad-x with
-   * the composer. Inline width must match. Always phone-width (no minWidth).
+   * Exactly the container width (phase padding already applied). Negative
+   * margin + overhang clipped the last column at 7–10 seats.
    */
-  width: calc(100% + 2 * var(--space-2));
-  margin-inline: calc(-1 * var(--space-2));
+  width: 100%;
+  max-width: 100%;
+  margin-inline: 0;
   table-layout: fixed;
   border-collapse: separate;
   /* Fit vars shrink under keyboard / many seats */
   border-spacing: var(--draft-gap-x, var(--space-2))
     var(--draft-gap-y, var(--space-1));
   text-align: left;
+  box-sizing: border-box;
 }
 
 /*
@@ -5094,6 +5095,15 @@ html.party-on .draft-pick-submit {
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.01em;
+}
+
+/* 7+ seats: short labels at a shared readable size (no micro FitName). */
+.draft-board-name-short {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--draft-th-fs, 0.75rem);
+  text-align: center;
 }
 
 .draft-board-table thead th {
@@ -5275,19 +5285,28 @@ html.party-on .draft-board-cell-mine {
 }
 
 .draft-board-cell-text {
-  /* Prefer ellipsis over growing the row when tiles shrink for the keyboard. */
+  /* Up to 2 lines, break only at spaces — never mid-word (Rave/n). */
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  word-wrap: normal;
+  hyphens: none;
+  -webkit-hyphens: none;
+  -moz-hyphens: none;
+  text-overflow: ellipsis;
   line-height: 1.25;
   flex: 1 1 auto;
   margin: 0;
   width: 100%;
+  max-width: 100%;
   max-height: 100%;
+  min-width: 0;
+  /* Narrow columns: step type down a notch from the fit var. */
+  font-size: max(0.5625rem, calc(var(--draft-cell-fs, 0.8125rem) - 0.05rem));
 }
 
 /* Quiet last-pick beat — soft mint ring, no banner / pop */

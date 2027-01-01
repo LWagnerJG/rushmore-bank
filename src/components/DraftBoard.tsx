@@ -18,7 +18,7 @@ import {
 import { readAdminUnlocked } from "@/lib/admin-session";
 import { FitName } from "@/components/FitName";
 import { HostSkipSheet } from "@/components/HostSkipSheet";
-import { nameWithYouSuffix, railYouLabel } from "@/shared/you-label";
+import { nameWithYouSuffix } from "@/shared/you-label";
 import { hostSkipReady, presenceCue } from "@/shared/presence";
 import {
   availableDraftBoardHeightPx,
@@ -26,6 +26,7 @@ import {
   draftBoardFitStyle,
   type DraftBoardFit,
 } from "@/shared/draft-board-fit";
+import { draftHeaderLabel } from "@/shared/draft-header-label";
 
 function densityFor(count: number): "fit" | "snug" | "dense" {
   // Density only tunes chrome; width always shares the phone (no sideways scroll).
@@ -247,9 +248,11 @@ export const DraftBoard = memo(function DraftBoard({
         <table
           className={`draft-board-table draft-board-density-${density}`}
           style={{
-            // Always share the phone width — never force horizontal scroll.
-            width: "calc(100% + 2 * var(--space-2))",
+            // Width = container (padding already applied by phase). Never
+            // overhang with negative margin — that clipped the last column.
+            width: "100%",
             minWidth: 0,
+            maxWidth: "100%",
           }}
         >
           <caption className="sr-only">
@@ -269,17 +272,32 @@ export const DraftBoard = memo(function DraftBoard({
                   onClock &&
                   player != null &&
                   hostSkipReady(player);
+                const fullName = player?.name ?? "";
+                const headerText = draftHeaderLabel(fullName, {
+                  mine,
+                  seatCount: seats.length,
+                });
+                const headerTitle = mine
+                  ? nameWithYouSuffix(fullName || "You")
+                  : fullName || undefined;
+                // 7+ seats: short fixed label at readable th size (no tiny FitName).
+                const denseHeaders = seats.length >= 7;
                 const wrap = (
                   <>
-                    <FitName
-                      className="draft-board-name"
-                      text={mine ? railYouLabel() : (player?.name ?? "")}
-                      title={
-                        mine
-                          ? nameWithYouSuffix(player?.name ?? "You")
-                          : (player?.name ?? undefined)
-                      }
-                    />
+                    {denseHeaders ? (
+                      <span
+                        className="draft-board-name draft-board-name-short"
+                        title={headerTitle}
+                      >
+                        {headerText}
+                      </span>
+                    ) : (
+                      <FitName
+                        className="draft-board-name"
+                        text={headerText}
+                        title={headerTitle}
+                      />
+                    )}
                     {cue ? (
                       <span
                         className={`player-presence-chip player-presence-${cue.kind}${
